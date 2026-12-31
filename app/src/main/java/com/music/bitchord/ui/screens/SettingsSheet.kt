@@ -226,6 +226,7 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.performance.resolvePerformanceRefreshRate
 import com.music.bitchord.ui.performance.supportedPerformanceRefreshRates
 import com.music.bitchord.data.model.Account
+import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.listentogether.ListenTogether
@@ -324,7 +325,7 @@ fun SettingsScreen(
     val cellularQuality by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
     val crossfade by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
-    val smartFade by com.music.bitchord.playback.SharedMix.shownOn.collectAsStateWithLifecycle()
+    val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val hapticFeedback by AppSettings.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
@@ -354,7 +355,6 @@ fun SettingsScreen(
     val signatureApiEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
     val signatureApiUrl by AppSettings.signatureApiUrl.collectAsStateWithLifecycle()
     val homeShelfKinds by AppSettings.homeLocalShelves.collectAsStateWithLifecycle()
-    val homeWeight by AppSettings.homeLocalWeight.collectAsStateWithLifecycle()
     val djVoice by AppSettings.djVoice.collectAsStateWithLifecycle()
     val djChatty by AppSettings.djChatty.collectAsStateWithLifecycle()
     val djBlockSize by AppSettings.djBlockSize.collectAsStateWithLifecycle()
@@ -399,6 +399,8 @@ fun SettingsScreen(
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
+    val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
+    val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
     val highPerformanceMode by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
     val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
     val currentDisplay = LocalView.current.display
@@ -474,6 +476,19 @@ fun SettingsScreen(
     ) {
         showPerformanceConfirmation = true
     }
+    val localMusicFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { folder ->
+        if (folder == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                folder,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        AppSettings.setLocalMusicFolderUri(folder.toString())
+    }
+
     /**
      * Both halves go through the system document picker rather than a path of
      * this app's own choosing. That is what puts the file somewhere the user can
@@ -554,13 +569,6 @@ fun SettingsScreen(
         MaterialSettingsPage(currentSong, contentPadding, modifier)
         return
     }
-    // Lists that can be thousands of files long, which the column below could not hold.
-    if (section == SettingsCategory.LOCAL_MUSIC || section == SettingsCategory.LOCAL_MUSIC_FOLDERS ||
-        section == SettingsCategory.LOCAL_MUSIC_LEFT_OUT
-    ) {
-        LocalMusicPage(section, contentPadding, onOpenSection, modifier)
-        return
-    }
 
     Column(
         modifier = modifier
@@ -608,15 +616,15 @@ fun SettingsScreen(
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
             )
 
+            // Which music the app uses, above everything else.
+            ProfileSelector(search, onSetUp = { onOpenSection(SettingsCategory.PROFILE) })
+
             if (!searching && linksDevices) {
                 ConnectSettingsCard(
                     linkedDevices,
                     onOpenOptions = { onOpenSection(SettingsCategory.CONNECT) },
                     onOpenDevices = { onOpenSection(SettingsCategory.CONNECT_DEVICES) },
                 )
-            }
-
-            SearchableSettingsGroup(search) {
             }
 
             // The categories, each a page of its own — until there is a query,
@@ -1403,6 +1411,15 @@ fun SettingsScreen(
 
         if (shows(SettingsCategory.DJ)) SearchableSettingsGroup(
             search,
+            header = stringResource(R.string.profile_internet),
+            dividerStart = ROW_INSET,
+        ) {
+            val phrasesTitle = stringResource(R.string.profile_dj)
+            row(phrasesTitle, "dj", "internet", "offline", "ai") { DjPhrasesChoice(phrasesTitle) }
+        }
+
+        if (shows(SettingsCategory.DJ)) SearchableSettingsGroup(
+            search,
             header = stringResource(R.string.settings_block_dj_sets),
             dividerStart = ROW_INSET,
         ) {
@@ -1634,17 +1651,6 @@ fun SettingsScreen(
             header = stringResource(R.string.settings_block_home_mix),
             dividerStart = ROW_INSET,
         ) {
-            val homeMixTitle = stringResource(R.string.home_mix_title)
-            row(homeMixTitle, "home", "local", "library", "algorithm", "shelves") {
-                SliderRow(
-                    title = homeMixTitle,
-                    value = stringResource(R.string.home_mix_value, homeWeight),
-                    sliderValue = homeWeight.toFloat(),
-                    onSliderValue = { AppSettings.setHomeLocalWeight((it / 5f).roundToInt() * 5) },
-                    valueRange = 0f..100f,
-                    steps = 19,
-                )
-            }
             val homeShelvesTitle = stringResource(R.string.home_shelves_title)
             row(homeShelvesTitle, "home", "shelves", "mix", "playlists", "rediscover", "repeat") {
                 SettingsRow(
@@ -1970,6 +1976,15 @@ fun SettingsScreen(
 
         if (shows(SettingsCategory.APPEARANCE)) SearchableSettingsGroup(
             search,
+            header = stringResource(R.string.settings_block_lyrics),
+            dividerStart = ROW_INSET,
+        ) {
+            val lyricsTitle = stringResource(R.string.profile_lyrics)
+            row(lyricsTitle, "lyrics", "internet", "offline") { LyricsLookupChoice(lyricsTitle) }
+        }
+
+        if (shows(SettingsCategory.APPEARANCE)) SearchableSettingsGroup(
+            search,
             header = stringResource(R.string.settings_block_pages),
             dividerStart = ROW_INSET,
         ) {
@@ -2220,12 +2235,44 @@ fun SettingsScreen(
             header = stringResource(R.string.settings_block_local_folders),
             dividerStart = ROW_INSET,
         ) {
-            val localMusicTitle = stringResource(R.string.local_music_device)
-            row(localMusicTitle, *localMusicSearchWords()) {
+            val localMusicFolderTitle = stringResource(R.string.local_music_folder)
+            row(localMusicFolderTitle, "folder", "offline", "files") {
                 SettingsRow(
-                    title = localMusicTitle,
-                    subtitle = stringResource(R.string.local_music_device_about),
-                    onClick = { onOpenSection(SettingsCategory.LOCAL_MUSIC) },
+                    title = localMusicFolderTitle,
+                    subtitle = LocalMediaRepository.selectedFolderLabel(localMusicFolderUri)
+                        ?: stringResource(R.string.local_music_folder_hint),
+                    onClick = { localMusicFolderPicker.launch(null) },
+                )
+            }
+            if (localMusicFolderUri.isNotBlank()) {
+                val useAllAudioFoldersTitle = stringResource(R.string.use_all_audio_folders)
+                row(useAllAudioFoldersTitle, "folder") {
+                    SettingsRow(
+                        title = useAllAudioFoldersTitle,
+                        subtitle = stringResource(R.string.use_all_audio_folders_subtitle),
+                        onClick = { AppSettings.setLocalMusicFolderUri("") },
+                    )
+                }
+            }
+        }
+
+        if (shows(SettingsCategory.DOWNLOADS)) SearchableSettingsGroup(
+            search,
+            header = stringResource(R.string.settings_block_local_filters),
+            dividerStart = ROW_INSET,
+        ) {
+            val filterNonMusicAudioTitle = stringResource(R.string.filter_non_music_audio)
+            row(filterNonMusicAudioTitle, "podcast", "recording") {
+                SettingsRow(
+                    title = filterNonMusicAudioTitle,
+                    subtitle = stringResource(R.string.filter_non_music_audio_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = filterNonMusicAudio,
+                            onCheckedChange = AppSettings::setFilterNonMusicAudio,
+                        )
+                    },
+                    onClick = { AppSettings.setFilterNonMusicAudio(!filterNonMusicAudio) },
                 )
             }
         }
@@ -2358,93 +2405,7 @@ fun SettingsScreen(
         }
 
 
-        val offlineDisconnected by dev.auden.offline.OfflineMode.disconnected.collectAsStateWithLifecycle()
-        if (shows(SettingsCategory.OFFLINE)) SearchableSettingsGroup(
-            search,
-            dividerStart = ROW_INSET,
-        ) {
-            val offlineTitle = stringResource(R.string.offline_mode)
-            val offlineForced by dev.auden.offline.OfflineMode.manual.collectAsStateWithLifecycle()
-            row(offlineTitle, "offline", "airplane", "connection") {
-                SettingsRow(
-                    title = offlineTitle,
-                    enabled = !offlineDisconnected,
-                    trailing = {
-                        // With no internet the mode is on and cannot be turned off.
-                        IosSwitch(
-                            checked = offlineForced || offlineDisconnected,
-                            onCheckedChange = dev.auden.offline.OfflineMode::setManual,
-                            enabled = !offlineDisconnected,
-                        )
-                    },
-                    onClick = { dev.auden.offline.OfflineMode.setManual(!offlineForced) },
-                )
-            }
-        }
-
-        if (shows(SettingsCategory.OFFLINE)) SearchableSettingsGroup(
-            search,
-            // Well apart from the switch above: that one turns the mode on, these shape it.
-            topSpacing = 56.dp,
-            dividerStart = ROW_INSET,
-        ) {
-            val streamingTitle = stringResource(R.string.offline_streaming)
-            val streamingOn by AppSettings.offlineStreaming.collectAsStateWithLifecycle()
-            row(streamingTitle, "offline", "streaming") {
-                SettingsRow(
-                    title = streamingTitle,
-                    subtitle = stringResource(R.string.offline_streaming_subtitle),
-                    enabled = !offlineDisconnected,
-                    trailing = { IosSwitch(checked = streamingOn, onCheckedChange = AppSettings::setOfflineStreaming, enabled = !offlineDisconnected) },
-                    onClick = { AppSettings.setOfflineStreaming(!streamingOn) },
-                )
-            }
-        }
-
-        if (shows(SettingsCategory.OFFLINE)) SearchableSettingsGroup(
-            search,
-            dividerStart = ROW_INSET,
-        ) {
-            val lyricsTitle = stringResource(R.string.offline_lyrics)
-            val lyricsOn by AppSettings.offlineLyrics.collectAsStateWithLifecycle()
-            row(lyricsTitle, "offline", "lyrics") {
-                SettingsRow(
-                    title = lyricsTitle,
-                    subtitle = stringResource(R.string.offline_lyrics_subtitle),
-                    enabled = !offlineDisconnected,
-                    trailing = { IosSwitch(checked = lyricsOn, onCheckedChange = AppSettings::setOfflineLyrics, enabled = !offlineDisconnected) },
-                    onClick = { AppSettings.setOfflineLyrics(!lyricsOn) },
-                )
-            }
-            val topTitle = stringResource(R.string.offline_top)
-            val topOn by AppSettings.offlineTopPicks.collectAsStateWithLifecycle()
-            row(topTitle, "offline", "recommended", "top picks") {
-                SettingsRow(
-                    title = topTitle,
-                    subtitle = stringResource(R.string.offline_top_subtitle),
-                    enabled = !offlineDisconnected,
-                    trailing = { IosSwitch(checked = topOn, onCheckedChange = AppSettings::setOfflineTopPicks, enabled = !offlineDisconnected) },
-                    onClick = { AppSettings.setOfflineTopPicks(!topOn) },
-                )
-            }
-        }
-
-        if (shows(SettingsCategory.OFFLINE)) SearchableSettingsGroup(
-            search,
-            dividerStart = ROW_INSET,
-        ) {
-            val djTitle = stringResource(R.string.offline_dj)
-            val djOn by AppSettings.offlineDj.collectAsStateWithLifecycle()
-            row(djTitle, "offline", "dj") {
-                SettingsRow(
-                    title = djTitle,
-                    subtitle = stringResource(R.string.offline_dj_subtitle),
-                    enabled = !offlineDisconnected,
-                    trailing = { IosSwitch(checked = djOn, onCheckedChange = AppSettings::setOfflineDj, enabled = !offlineDisconnected) },
-                    onClick = { AppSettings.setOfflineDj(!djOn) },
-                )
-            }
-        }
+        if (shows(SettingsCategory.PROFILE)) ProfileSettingsGroups(search)
 
         // Read after every group above has had its turn at the query, which is
         // what makes this an accurate "nothing here" rather than a guess.
@@ -3101,7 +3062,7 @@ internal val TEXT_INSET = ROW_INSET + ICON_SIZE + ICON_GAP
  * every group has had its turn, which is why this is made fresh on each pass
  * rather than remembered.
  */
-private class SettingsSearch(
+internal class SettingsSearch(
     query: String,
     /** Drawing one category's page rather than the main one: its top bar names it. */
     val inPage: Boolean = false,
@@ -3123,7 +3084,7 @@ private class SettingsSearch(
 }
 
 /** Collects the rows of one group that survived the search. */
-private class SettingsGroupScope(
+internal class SettingsGroupScope(
     private val search: SettingsSearch,
     private val header: String?,
 ) {
@@ -3165,7 +3126,7 @@ private class SettingsGroupScope(
  * only came or went whenever something else recomposed the screen.
  */
 @Composable
-private inline fun SearchableSettingsGroup(
+internal inline fun SearchableSettingsGroup(
     search: SettingsSearch,
     header: String? = null,
     footer: String? = null,
@@ -3658,11 +3619,8 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     HOME(R.string.home_section),
     DOWNLOADS(R.string.downloads),
 
-    /** "Music on this device" and its two lists, opened from Downloads. */
-    LOCAL_MUSIC(R.string.local_music_device),
-    LOCAL_MUSIC_FOLDERS(R.string.local_music_found),
-    LOCAL_MUSIC_LEFT_OUT(R.string.local_music_left_out),
-    OFFLINE(R.string.offline_mode),
+    /** The active profile's own page, opened from the selector at the top of the main page, not from the list. */
+    PROFILE(R.string.profile_setup),
     YOUR_DATA(R.string.your_data),
     MISCELLANEOUS(R.string.settings_general),
     ;
@@ -3681,8 +3639,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             LIBRARY -> androidx.compose.material.icons.Icons.Rounded.LibraryMusic
             HOME -> Icons.Rounded.Home
             DOWNLOADS -> com.music.bitchord.ui.icons.SfIcons.DownloadFill
-            LOCAL_MUSIC, LOCAL_MUSIC_FOLDERS, LOCAL_MUSIC_LEFT_OUT -> com.music.bitchord.ui.icons.SfIcons.Folder
-            OFFLINE -> com.music.bitchord.ui.icons.SfIcons.CloudOff
+            PROFILE -> Icons.Rounded.Settings
             YOUR_DATA -> Icons.Rounded.Inventory2
             MISCELLANEOUS -> Icons.Rounded.Settings
         }
@@ -3690,7 +3647,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     companion object {
         /** The main page's card: every page, in one block. */
         val mainGroups: List<List<SettingsCategory>> = listOf(
-            listOf(PLAYBACK, AUDIO_QUALITY, DJ, APPEARANCE, HOME, DOWNLOADS, OFFLINE, YOUR_DATA, MISCELLANEOUS),
+            listOf(PLAYBACK, AUDIO_QUALITY, DJ, APPEARANCE, HOME, DOWNLOADS, YOUR_DATA, MISCELLANEOUS),
         )
 
     }
