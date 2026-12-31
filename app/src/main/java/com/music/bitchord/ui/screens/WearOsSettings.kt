@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.screens
 
-import androidx.compose.foundation.layout.heightIn
 import com.music.bitchord.ui.components.SquirclePillShape
 import com.music.bitchord.ui.icons.SfIcons
 import androidx.activity.compose.BackHandler
@@ -332,7 +331,7 @@ internal fun PrimaryButton(text: String, enabled: Boolean, onClick: () -> Unit) 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
+            .height(50.dp)
             .alpha(if (enabled) 1f else 0.35f)
             .clip(RoundedCornerShape(30.dp))
             .background(MaterialTheme.colorScheme.primary)

@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
-import com.music.bitchord.ui.components.RemoveRed
 import com.music.bitchord.R
 import com.music.bitchord.data.backup.BackupFrequency
 import com.music.bitchord.data.backup.DriveAuth
@@ -257,7 +256,6 @@ fun DriveBackupScreen(
                     title = settings.accountName ?: account,
                     subtitle = account.takeIf { settings.accountName != null },
                     value = stringResource(R.string.disconnect),
-                    valueColor = RemoveRed,
                     enabled = !running,
                     onClick = onConfirmDisconnect,
                 )

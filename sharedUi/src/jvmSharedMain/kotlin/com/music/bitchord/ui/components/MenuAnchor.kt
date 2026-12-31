@@ -98,14 +98,10 @@ object MenuAnchor {
 
     /** [source] is back in its place. */
     fun giveBack(source: MenuSource) {
-        // Another button of the same bubble may have it by now.
-        if (out !== source) return
+        if (taken !== source.key) return
         taken = null
         out = null
     }
-
-    /** Whether something else has become a panel since [source] did: [source]'s place is drawn again, or is that one's. */
-    fun isPast(source: MenuSource): Boolean = out.let { it != null && it !== source }
 }
 
 /**
@@ -125,14 +121,10 @@ class MenuSource internal constructor(
     val touch: Offset,
     /** Whether it is something held in a list — a row, a card — which turns into the menu whole, though it has no glass. */
     val isCard: Boolean = false,
-    private val touched: () -> Int = { 0 },
     private val there: () -> Boolean,
 ) {
     /** Whether it still has a place to go back to. */
     val isThere: Boolean get() = there()
-
-    /** How many times a finger has come down on it, for a bubble. */
-    val touches: Int get() = touched()
 
     /** All that turns into the menu, in the window: the bubble, or the button again. A choice made in the menu may resize it. */
     val bounds: Rect get() = place()
@@ -199,14 +191,13 @@ private class MenuBubble(val whole: Picture, val glyphs: Picture) {
     var coordinates: LayoutCoordinates? = null
     var leaving: () -> Boolean = { false }
     var bounds by mutableStateOf(Rect.Zero)
-    var touches = 0
 
     /** This, at [around], as what a menu opened from [button] in it is made of. */
     fun source(button: Rect, around: Rect, touch: Offset): MenuSource {
         glyphs.prepare()
         whole.prepare()
         bounds = around
-        return MenuSource(button, { bounds }, true, this, { glyphs.layer }, { whole.layer }, touch, touched = { touches }) {
+        return MenuSource(button, { bounds }, true, this, { glyphs.layer }, { whole.layer }, touch) {
             !leaving() && coordinates?.isSeen() == true
         }
     }
@@ -232,12 +223,6 @@ fun MenuBubbleScope(leaving: Boolean = false, content: @Composable (around: Modi
         content(
             Modifier
                 .onPlaced { bubble.coordinates = it }
-                .pointerInput(bubble) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        bubble.touches++
-                    }
-                }
                 .onGloballyPositioned {
                     // Whole even where it is cut: what is left of one half scrolled away is no bubble to go back into.
                     if (MenuAnchor.taken === bubble) it.wholeInWindow().takeIf { now -> !now.isEmpty }?.let { now -> bubble.bounds = now }
@@ -263,12 +248,9 @@ fun menuBubbleTaken(): () -> Boolean {
 /**
  * Marks this — a ⋮ or ⋯ button — as what a menu hangs off and grows out of: it goes to [MenuAnchor] the moment it is
  * pressed, without taking the press from the button's own click.
- *
- * One that [stays], as a row of Settings does, is only where the menu comes out from and goes back to: it is drawn in its
- * place all the while, and none of it is carried off.
  */
 @Composable
-fun Modifier.menuAnchor(stays: Boolean = false): Modifier {
+fun Modifier.menuAnchor(): Modifier {
     val context = LocalGraphicsContext.current
     val picture = remember(context) { Picture(context) }
     val anchor = remember { AnchorCoordinates() }
@@ -276,7 +258,7 @@ fun Modifier.menuAnchor(stays: Boolean = false): Modifier {
     val leaving by rememberUpdatedState(LocalAnchorLeaving.current)
     return this
         .onPlaced { anchor.coordinates = it }
-        .pointerInput(bubble, stays) {
+        .pointerInput(bubble) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val placed = anchor.coordinates?.takeIf { it.isAttached } ?: return@awaitEachGesture
@@ -284,12 +266,7 @@ fun Modifier.menuAnchor(stays: Boolean = false): Modifier {
                 val touch = placed.localToWindow(down.position)
                 val around = bubble?.coordinates?.takeIf { it.isAttached }?.wholeInWindow()
                 MenuAnchor.record(
-                    if (stays) {
-                        // Under a key of its own, which nothing drawn goes by, and with no picture to show.
-                        MenuSource(button, { button }, false, Any(), { null }, { null }, touch) {
-                            !leaving() && anchor.coordinates?.isSeen() == true
-                        }
-                    } else if (bubble != null && around != null) {
+                    if (bubble != null && around != null) {
                         bubble.source(button, around, touch)
                     } else {
                         picture.prepare()

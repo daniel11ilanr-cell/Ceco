@@ -7,20 +7,16 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import com.music.bitchord.ui.player.AmbientMotion
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -82,15 +78,6 @@ internal class MorphOrigin(
     val touch: Offset? = source?.touch,
 )
 
-/** Whether a panel can go back into this: it has its place, and nothing else has come out of that since. */
-internal fun MenuSource?.isStillThere(): () -> Boolean = { this == null || isThere && !MenuAnchor.isPast(this) }
-
-/** Whether a finger has come down on this since now. */
-internal fun MenuSource?.isTouchedFromNow(): () -> Boolean {
-    val before = this?.touches ?: 0
-    return { this != null && touches != before }
-}
-
 /** Where an open panel goes, and which end of it the button is at: 0 its top, 1 its foot. */
 internal class MorphPlace(val at: IntOffset, val hangs: Float)
 
@@ -120,12 +107,12 @@ private fun Modifier.dropsSurface(
     if (backdrop == null) {
         // From the fill of the bar's bubbles to the panel's.
         val from = if (fromBubble) MaterialTheme.colorScheme.surface else fill
-        return shown.solidDrops({ lerp(from.tinted(), fill.tinted(), morph.share()) }, solidRim(rim, fill), drops)
+        return shown.solidDrops({ lerp(from, fill, morph.share()) }, rim, drops)
     }
     val dark = navGlassTint().luminance() <= 0.5f
     val opacity by AppSettings.glassOpacity.collectAsStateWithLifecycle()
     return shown
-        .then(if (GlassChoice.isLean) Modifier else Modifier.glassDropsSideLine(dark, drops))
+        .glassDropsSideLine(dark, drops)
         // Android 12 has no shaders to draw the drops with, so what they draw is cut to them.
         .then(if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Modifier.clipToDrops(drops) else Modifier)
         .drawBackdrop(
@@ -174,11 +161,6 @@ internal fun MorphPanel(
     content: @Composable () -> Unit,
 ) {
     val flex = rememberGlassFlex(kind)
-    // What moves on the page for its own sake holds still under it.
-    DisposableEffect(Unit) {
-        AmbientMotion.panels++
-        onDispose { AmbientMotion.panels-- }
-    }
     val role = when {
         kind == FlexKind.Menu -> GlassRole.MENU
         LocalPlayerFrost.current != null -> GlassRole.CARD_OVER_PLAYER
@@ -240,7 +222,6 @@ internal fun MorphPanel(
             Box(if (source == null) Modifier else Modifier.sourceGlyphs(morph, source) { stand[0] })
             Box(
                 Modifier
-                    .outOfReach { !open }
                     // What is on the panel goes with its drop: at its scale, and cut to it.
                     .graphicsLayer {
                         val drops = morph.drops()
@@ -262,7 +243,7 @@ internal fun MorphPanel(
                             ),
                         )
                     }
-                    .then(if (open) Modifier.glassFlexTouch(flex) else Modifier)
+                    .glassFlexTouch(flex)
                     .glassFlexLight(flex, shape)
                     // Taps between what is on it land on the panel, not the scrim under it.
                     .pointerInput(Unit) {},
@@ -353,19 +334,6 @@ internal fun MorphPanel(
         }
     }
 }
-
-/**
- * Seen where it is, but laid out far off while it [isOut], so that no finger finds it. A panel on its way back goes
- * over the button it came out of, and it is that button, in its place, that is to be pressed.
- */
-private fun Modifier.outOfReach(isOut: () -> Boolean): Modifier {
-    fun away() = if (isOut()) FAR else 0
-    return drawWithContent { translate(left = -away().toFloat()) { this@drawWithContent.drawContent() } }
-        .offset { IntOffset(away(), 0) }
-}
-
-/** Further than any screen is wide, in pixels. */
-private const val FAR = 20_000
 
 /** The part of a button a drop comes out of: all of it, or of a row, too wide for that, a round piece where the finger was. */
 private fun Rect.pivot(touch: Offset?, most: Float): Rect {

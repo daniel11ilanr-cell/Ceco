@@ -13,7 +13,6 @@ import com.music.bitchord.ui.components.dropsGlass
 import com.music.bitchord.ui.components.glassFlex
 import com.music.bitchord.ui.components.glassFlexTouch
 import com.music.bitchord.ui.components.glassSurface
-import com.music.bitchord.ui.components.tinted
 import com.music.bitchord.ui.components.rememberGlassFlex
 import androidx.compose.foundation.shape.CircleShape
 import com.music.bitchord.BuildConfig
@@ -109,7 +108,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val audioQualityCellular get() = AppSettings.audioQualityCellular
         override val audioQualityWifi get() = AppSettings.audioQualityWifi
         override val canvasOverCellular get() = AppSettings.canvasOverCellular
-        override val coverMode get() = AppSettings.coverMode
+        override val fullBleedArtwork get() = AppSettings.fullBleedArtwork
         override val hideSongStatus get() = AppSettings.hideSongStatus
         override val showQueueHistory get() = AppSettings.showQueueHistory
         override val hideVolumeBar get() = AppSettings.hideVolumeBar
@@ -389,7 +388,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     override fun Modifier.alertBarGlass(shape: CornerBasedShape, hazeState: HazeState): Modifier {
         val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
         val solid = Color(0xFF1C1C1E)
-        if (reduceDynamicBlur || !isGlassSupported()) return clip(shape).background(solid.tinted())
+        if (reduceDynamicBlur || !isGlassSupported()) return clip(shape).background(solid)
         val style = HazeStyle(
             backgroundColor = solid,
             tints = listOf(HazeTint(alertTint(dark = true))),

@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.screens
 
-import com.music.bitchord.ui.components.RemoveRed
 import com.music.bitchord.ui.icons.SfIcons
 import android.content.Intent
 import android.content.Context
@@ -479,7 +478,6 @@ private fun RemoteLibrarySection(
             SettingsRow(
                 icon = SfIcons.DeleteSweep,
                 title = disconnectTitle,
-                titleColor = RemoveRed,
                 onClick = {
                     onDisconnect()
                     testResult = null
@@ -686,7 +684,7 @@ private fun AddSourceRow(onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .menuAnchor(stays = true)
+            .menuAnchor()
             .clickable(onClick = onClick)
             .heightIn(min = 60.dp)
             .padding(horizontal = ROW_INSET, vertical = 10.dp),
@@ -875,7 +873,7 @@ private fun SourceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.menuAnchor(stays = true) else Modifier)
+            .then(if (onClick != null) Modifier.menuAnchor() else Modifier)
             .clickable(enabled = onClick != null) { onClick?.invoke() }
             .heightIn(min = 60.dp)
             .padding(horizontal = ROW_INSET, vertical = 10.dp),
@@ -1029,7 +1027,7 @@ private fun SourceRow(
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
                     )
                 }
             }
@@ -1057,7 +1055,7 @@ private fun SourceRow(
                         text = stringResource(R.string.source_outdated),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
                     )
                 }
             }

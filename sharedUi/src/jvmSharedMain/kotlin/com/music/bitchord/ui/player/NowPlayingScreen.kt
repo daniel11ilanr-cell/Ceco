@@ -22,6 +22,7 @@ import androidx.compose.animation.core.Animatable
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -45,7 +46,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -86,6 +86,7 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.flow.collectLatest
@@ -113,12 +114,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -172,7 +171,6 @@ import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsSource
-import com.music.bitchord.data.settings.CoverMode
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.model.LikeStatus
@@ -285,11 +283,11 @@ private const val QUEUE_FLICK_VELOCITY = 450f
  *
  * It isn't the only place that does — the artwork and the credits under it pass
  * theirs on as well, which is what makes the whole top of the player closable
- * rather than just its topmost 36dp. See the dismiss band in `NowPlayingScreen`.
+ * rather than just its topmost 32dp. See the dismiss band in `NowPlayingScreen`.
  */
-private val DISMISS_STRIP_HEIGHT = 36.dp
+private val DISMISS_STRIP_HEIGHT = 32.dp
 /** The breathing room above the sleeve, needed twice: once to apply, once to measure past. */
-private val ART_BOX_TOP_PAD = 4.dp
+private val ART_BOX_TOP_PAD = 8.dp
 
 /** Between the credits row and the lyric strip and scrubber under it. */
 private val ART_BOX_BOTTOM_PAD = 4.dp
@@ -300,16 +298,6 @@ private val ART_BOX_BOTTOM_PAD = 4.dp
  * this lets it take that height, up to a margin of PLAYER_GUTTER minus this.
  */
 private val CARD_GUTTER_BLEED = 16.dp
-
-/** How far below the centre of its room the card sits, towards the title: only the card, so a full-bleed cover stays put. */
-private val CARD_DROP = 8.dp
-
-/** The cover's corners in the player, a music video's in its place included. */
-internal val PLAYER_ART_CORNER = 5.dp
-
-/** The bar at the top of the player that says it can be dragged down, in every layout. */
-internal val PLAYER_HANDLE_WIDTH = 56.dp
-
 /**
  * How far below the sleeve's top edge the video/audio pill floats.
  *
@@ -340,6 +328,9 @@ private const val SUBVIEW_STATUS_SCRIM_MIN_ALPHA = 0.40f
  */
 private const val MESH_REFRESH_MS = 3_000L
 
+/** How long the mesh's seam takes to reach a clip's edge, in step with the clip's own fade. */
+private const val MESH_SEAM_MOVE_MS = 320
+
 /**
  * The widest portrait clip that still gets [PortraitClipScrim]. Narrower than a
  * 3:4 cover, which stops above the controls and has the mesh to stand on there.
@@ -368,9 +359,7 @@ private fun PlayerMeshBackdrop(
     trackKey: String,
     imageUrl: String?,
     canvasFrame: () -> ImageBitmap?,
-    seam: () -> Dp,
-    /** 0..1: how much of a card the cover is, over a backdrop let be a little brighter for it. */
-    card: () -> Float,
+    seamTarget: () -> Dp,
     alpha: () -> Float,
     playing: () -> Boolean,
     panels: Boolean,
@@ -382,26 +371,46 @@ private fun PlayerMeshBackdrop(
         animationSpec = tween(durationMillis = PANEL_MESH_MS, easing = FastOutSlowInEasing),
         label = "meshPanelMix",
     )
+    val panelsNow by rememberUpdatedState(panels)
     val mesh = key(trackKey) { rememberArtworkMesh(imageUrl, canvasFrame(), ART_PX) }
+    val dock = LocalPlayerDock.current
+    if (dock != null && mesh != null) SideEffect { dock.playerTint = mesh.top }
+    val currentSeamTarget by rememberUpdatedState(seamTarget)
+    val seam = remember { Animatable(Snapshot.withoutReadObservation { seamTarget() }, Dp.VectorConverter) }
+    // Glides to a clip's edge as the clip fades in, and is put straight where
+    // the first measure says: nothing should be seen settling as the player opens.
+    LaunchedEffect(seam, panels) {
+        snapshotFlow { currentSeamTarget() }.collectLatest { target ->
+            // Held where it was while the lyrics or the queue are up: they carry it away themselves, with
+            // everything else about the backdrop (below), and a sleeve folding away must not snap it first.
+            if (panelsNow) return@collectLatest
+            if (seam.value == 0.dp || target == 0.dp) {
+                seam.snapTo(target)
+            } else {
+                seam.animateTo(target, tween(MESH_SEAM_MOVE_MS, easing = FastOutSlowInEasing))
+            }
+        }
+    }
     ArtworkMeshBackdrop(
         mesh = mesh,
         // The one transformation: the colours below the cover's edge stretch up to fill the screen, softening and
         // darkening as they go, all on the same curve — the mesh is moved, not swapped for another picture.
-        seam = { seam() * (1f - panelMix) },
+        seam = { seam.value * (1f - panelMix) },
         playing = playing,
         soften = { panelMix },
         shade = { panelMix },
-        // Not under the lyrics and the queue: they are read over it, and are the same whatever the cover is.
-        darkness = { 1f - CARD_BRIGHTENS * card() * (1f - panelMix) },
+        // The cover does not always hide what is behind it: docking, a clip of another shape. Gone as soon as the
+        // lyrics or the queue start to open, while the cover still hides it: that move is the colours' alone.
+        coverBehind = { (1f - panelMix / PANEL_COVER_SPAN).coerceIn(0f, 1f) },
         modifier = Modifier.graphicsLayer { this.alpha = alpha() },
     )
 }
 
-/** How much of the backdrop's darkening a cover shown as a card takes away. */
-private const val CARD_BRIGHTENS = 0.28f
-
 /** How long the backdrop takes to become the lyrics' and the queue's, and back. */
 private const val PANEL_MESH_MS = 560
+
+/** How much of that the blurred cover behind the artwork lasts. */
+private const val PANEL_COVER_SPAN = 0.04f
 
 /** The legacy theme's backdrop, in a scope of its own for the same reason. */
 @Composable
@@ -450,23 +459,24 @@ private fun stillShareInFlight(t: Float): Float {
 private const val STILL_DISSOLVE_START = 0.45f
 private const val STILL_DISSOLVE_END = 0.05f
 
-/**
- * How long a full-screen cover waits for the next song's clip before it goes back to being a card, where only a clip
- * makes it full screen. Two animated songs in a row then stay full screen, rather than shrink and grow between them.
- */
-private const val BANNER_HOLD_MS = 1_500L
-
-/** From how much of the way to full screen a clip's last frame starts showing through the cover growing into its place. */
-private const val CLIP_SHOWS_FROM = 0.85f
-
-/** How much of the way to full screen counts as there, for the clip to take over. */
-private const val BANNER_THERE = 0.98f
-
-/** How far the cover softens as it gives way to its clip: the two are rarely framed alike, and sharp they show double. */
-private val COVER_MELT_BLUR = 22.dp
-
 /** How far a collapse may run with the clip still whole, waiting for the frame that stands in for it. */
 private const val AWAIT_STILL_SHARE = 0.15f
+
+/** An animated cover's frame, and where in its clip it was taken. */
+@Immutable
+internal class CanvasStill(val url: String, val image: ImageBitmap, val positionMs: Long)
+
+/**
+ * The animated cover's frame from where it last held still for the player
+ * moving, kept outside the player so it outlives the player closing. One at a
+ * time: it is only ever wanted for the clip that is on screen.
+ */
+internal object CanvasStills {
+    var current by mutableStateOf<CanvasStill?>(null)
+
+    /** Whether [current] is still the clip's frame, rather than one it has played on from. */
+    var fresh by mutableStateOf(false)
+}
 
 /** What the ⋯ over the lyrics may part into, names and all. */
 private val LYRICS_MORE_ROOM = androidx.compose.ui.unit.DpSize(250.dp, 112.dp)
@@ -531,7 +541,7 @@ private const val ARTWORK_SCALE_DURATION_MS = 500
 
 /** The gaps either side of the transport row, which sits close to the scrubber and the volume bar. */
 private val TRANSPORT_GAP_ABOVE = 6.dp
-private val TRANSPORT_GAP_BELOW = 16.dp
+private val TRANSPORT_GAP_BELOW = 6.dp
 /**
  * The spread [NowPlayingScreen] settled on the last time it was laid out.
  *
@@ -560,12 +570,6 @@ private const val DOCK_FADE_LEAD = 0.15f
 
 /** The least the faded player is drawn at while docking — see the player's fade. */
 private const val DOCK_FADE_FLOOR = 1f / 255f
-
-/** What the player's head keeps of the status bar's room as it leaves the mini player. */
-private val HEAD_ROOM = 9.dp
-
-/** The artwork's size runs a little behind its place on the way. */
-private const val ART_GROWTH = 1.1f
 
 /**
  * What one frame of docking into the mini player worked out — see
@@ -1203,8 +1207,7 @@ fun NowPlayingScreen(
     // Square video thumbnails: the picture takes the sleeve's own slot, cropped
     // to it, in place of the full-width box at the video's shape.
     val squareVideo = videoMode && VideoThumbnails.square
-    val canvasLookup = rememberCanvasArtwork(song)
-    val canvas = canvasLookup.artwork?.takeUnless { videoMode }?.let {
+    val canvas = rememberCanvasArtwork(song)?.takeUnless { videoMode }?.let {
         // Apple's 3:4 rendition runs under the whole phone screen, the way its
         // own player shows it; the square one stays the fallback.
         val tall = it.portraitUrl
@@ -1230,10 +1233,7 @@ fun NowPlayingScreen(
         fullscreenRequested = false
         screenOrientation.portrait()
     }
-    // Keyed on the clip, as what follows is and for the same reason. Keyed on the lookup's answer, the next song of an
-    // album dropped the shape while the same player went on with the same clip and had no reason to tell it again: a tall
-    // clip was then laid out as a square one, and came out smaller.
-    var canvasAspect by remember(canvas?.url) { mutableFloatStateOf(0f) }
+    var canvasAspect by remember(canvas) { mutableFloatStateOf(0f) }
     // Whether the clip actually has a frame on screen right now, and one of
     // them — used to blow the sleeve out to the full-bleed hero treatment and
     // to re-tint the backdrop off the clip's own colours rather than the
@@ -1800,7 +1800,7 @@ fun NowPlayingScreen(
     }
     // The hand-over between the lyrics and the queue: whichever panel arrives fades in and rises into place, rather
     // than replacing the other in one frame. Not run when a panel opens from the main screen, which has its own travel.
-    val coverMode by PlayerSettings.coverMode.collectAsStateWithLifecycle()
+    val fullBleedArt by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
     // Full-bleed is a phone idiom. What the width has to rule out is a player
     // running a foot wider than the column of controls under it — edge to edge
     // meaning "a picture, and separately some controls" rather than "the
@@ -1811,7 +1811,7 @@ fun NowPlayingScreen(
     // bottom edge needs a RenderEffect, so below API 31 the clip was held in its
     // sleeve while the cover behind it went edge to edge, and the artwork
     // changed shape the moment a clip arrived. In the other direction the clip
-    // ignored the setting entirely, so turning the setting off still left a
+    // ignored [fullBleedArt] entirely, so turning the setting off still left a
     // clip running the full screen. CanvasArtworkPlayer masks itself on every
     // API level now, and both layers answer to this.
     val spotifyCanvasOnPhone = canvas?.source == CanvasSource.SPOTIFY &&
@@ -1821,38 +1821,9 @@ fun NowPlayingScreen(
     // answering to that preference exactly as before.
     // A music video sits in the card's place at its own 16:9, never full bleed.
     val heroMode = !videoMode && (
-        spotifyCanvasOnPhone || (
-            playerFillsWindow(windowWidth) &&
-                (coverMode == CoverMode.FULL || (coverMode == CoverMode.AUTO && canvas != null))
-            )
+        spotifyCanvasOnPhone ||
+            (fullBleedArt && playerFillsWindow(windowWidth))
         )
-    // Whether a clip has made the cover full screen, where that is what does it: always but for [CoverMode.FULL].
-    //
-    // From the clip's first frame, and then for good: a clip that drops out — its surface taken in the background, its
-    // stream lost — leaves the banner standing on its last frame, or on the plain cover, until it is back. Nor does
-    // the banner fold up between two animated songs, for as long as the next one's clip may still turn up.
-    val bannerClipUrl = canvas?.url?.takeIf { heroMode }
-    var clipBanner by remember { mutableStateOf(CanvasStills.wasSeen(bannerClipUrl)) }
-    val clipSettled = canvasLookup.settled || videoMode
-    LaunchedEffect(song.title, song.artist, bannerClipUrl, clipSettled, coverMode) {
-        if (CanvasStills.wasSeen(bannerClipUrl)) {
-            clipBanner = true
-            return@LaunchedEffect
-        }
-        if (bannerClipUrl == null && clipSettled) {
-            clipBanner = false
-            return@LaunchedEffect
-        }
-        val painted = snapshotFlow { bannerClipUrl != null && canvasRenderedState.value }
-        if (clipBanner && withTimeoutOrNull(BANNER_HOLD_MS) { painted.first { it } } == null) clipBanner = false
-        painted.first { it }
-        clipBanner = true
-    }
-    LaunchedEffect(canvas?.url) {
-        val url = canvas?.url ?: return@LaunchedEffect
-        snapshotFlow { canvasRenderedState.value }.first { it }
-        CanvasStills.markSeen(url)
-    }
 
     // Whether there's a still image to blow out — a placeholder tile is a card
     // or it is nothing, and going full-bleed with one would just tint the top
@@ -1899,9 +1870,7 @@ fun NowPlayingScreen(
     val heroClip = canvas?.takeIf { heroMode && !collapsePastHalf }
     val spotifyCanvasFullscreen = spotifyCanvasOnPhone &&
         heroClip?.source == CanvasSource.SPOTIFY
-    // Its last frame counts as the clip: the player must not change around it while the clip comes back.
-    val spotifyCanvasPresentation = spotifyCanvasFullscreen &&
-        (canvasRendered || CanvasStills.of(canvas?.url) != null)
+    val spotifyCanvasPresentation = spotifyCanvasFullscreen && canvasRendered
     // The clip's player, which outlives [heroClip] by the second half of a
     // collapse: mounted from the moment the player is asked back, and let go
     // of once the sleeve has settled into the header. Faded out by the half
@@ -1973,13 +1942,11 @@ fun NowPlayingScreen(
         targetValue = if (
             // Latched first, so a clip coming and going isn't listened for
             // once the banner has settled — see [heroSettled].
-            if (coverMode == CoverMode.FULL) heroMode && (heroSettled || art.loaded || canvasRendered) else clipBanner && !videoMode
+            heroMode && (heroSettled || art.loaded || canvasRendered)
         ) 1f else 0f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 200f),
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
         label = "heroCanvas",
     )
-    // Up all the way: until then a full-screen Canvas does not hide the backdrop, which the card is growing over.
-    val bannerUp by remember { derivedStateOf { heroT.value >= 0.999f } }
     val spotifyChromeAlpha by animateFloatAsState(
         targetValue = if (!spotifyCanvasPresentation || spotifyCanvasControlsOpen) 1f else 0f,
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
@@ -2293,15 +2260,7 @@ fun NowPlayingScreen(
             }
         }
     }
-    // The artwork's own, which can trail behind: see [PlayerDock.artFraction].
-    val artT: () -> Float = {
-        val t = dockT()
-        if (dock?.morphing?.invoke() == true && dockFrame.anchor != null && dock.hasMiniArt()) dock.artFraction() else t
-    }
-    val docking: () -> Boolean = { dockT() < 1f || artT() < 1f }
-    // How far the player's head is tucked up into the card as it opens out of the bar: all but a little of the status
-    // bar's room, which there is no need of until it gets there.
-    val headTuck = with(LocalDensity.current) { (statusBarTop - HEAD_ROOM).toPx() }.coerceAtLeast(0f)
+    val docking: () -> Boolean = { dockT() < 1f }
     // The same, for composition: derived, so it recomposes the player twice a
     // trip — as the sheet leaves fully open and as it gets back — rather than
     // on each frame between.
@@ -2320,7 +2279,9 @@ fun NowPlayingScreen(
     val dockFade: () -> Float = {
         if (dock?.morphing?.invoke() == true) {
             // The morph: the mini player's glass grows into the player's shape (drawn by the host), and the
-            // player comes up through it, and goes, little by little.
+            // player itself only comes through it at the end — and leaves first on the way down.
+            // As Apple Music's: the card is the player, in the player's colours, almost the whole way; only
+            // at about the bar's own size does it turn back into the bar's glass.
             morphPlayerShare(dockT())
         } else {
             ((dockT() - DOCK_FADE_LEAD) / (1f - DOCK_FADE_LEAD)).coerceIn(0f, 1f)
@@ -2336,7 +2297,7 @@ fun NowPlayingScreen(
     // Kept across the player closing, so the next open starts on it and the
     // clip is started from the same point, taking over unseen when it paints.
     //
-    // Not for a full-screen Spotify Canvas: the sleeve is not where that is — see [fullStill].
+    // Not for a full-screen Spotify Canvas: the sleeve is not where that is.
     //
     // Everything below is read where it is drawn, laid out or handed to the
     // clip's view, never here in composition: a still lands a few frames into
@@ -2345,31 +2306,20 @@ fun NowPlayingScreen(
     // The song's clip, not the banner's mounted player: that one is let go of
     // once the lyrics or the queue are up, and the header thumbnail they leave
     // is the still too.
-    val stillClip = canvas?.takeIf { !spotifyCanvasOnPhone }
+    val stillClip = canvas?.takeIf { !clipFullscreen }
     val stillUrl = stillClip?.url
-    fun still(): CanvasStill? = CanvasStills.of(stillUrl)
-    // The same for that Canvas, which has the whole screen: drawn where the clip plays, not by the sleeve.
-    val fullStillUrl = canvas?.url?.takeIf { spotifyCanvasOnPhone }
-    fun fullStill(): CanvasStill? = CanvasStills.of(fullStillUrl)
-    // It lets itself be seen only as the cover nears its shape: the card grows into the banner first, and is the
-    // still picture of what then starts to move.
-    fun clipGate(): Float {
-        val x = ((heroT.value - CLIP_SHOWS_FROM) / (1f - CLIP_SHOWS_FROM)).coerceIn(0f, 1f)
-        return x * x * (3f - 2f * x)
-    }
-    fun fullStillShown(): Float =
-        if (fullStill() == null) 0f else (1f - 2f * p()).coerceIn(0f, 1f) * dockFade() * clipGate()
+    fun still(): CanvasStill? = CanvasStills.current?.takeIf { it.url == stillUrl }
     // The moves the still is for. Not the drawers and popups, under which the
     // clip pauses but nothing moves.
     val stillMoving = collapseStarted || dockMoving || lyricsOpen || queueOpen || queueDragging
     // Whether the still is on screen in the clip's place: while it moves, and
     // until the clip has painted the same frame again.
-    fun stillTakesOver(): Boolean = still() != null && CanvasStills.fresh(stillUrl) &&
+    fun stillTakesOver(): Boolean = still() != null && CanvasStills.fresh &&
         (collapseStarted || dockMoving || lyricsOpen || queueOpen || queueDragging || !canvasRendered)
     // The few frames a collapse runs before its still arrives: the clip stays whole for them. Fading already, it let
     // through the cover under it, or the still of the last time, which is another moment of the clip.
     fun awaitingStill(): Boolean = stillMoving && canvasRendered && !clipFullscreen &&
-        p() < AWAIT_STILL_SHARE && !(still() != null && CanvasStills.fresh(stillUrl))
+        p() < AWAIT_STILL_SHARE && !(still() != null && CanvasStills.fresh)
     // A portrait still is the clip's whole picture, not the banner's square:
     // top-aligned across the player's width, as the clip is contained, and as
     // tall. Read off the still, which is there before a reopened clip knows
@@ -2379,46 +2329,25 @@ fun NowPlayingScreen(
         if (!heroMode || image.width >= image.height || playerBounds.width <= 0) return 0f
         return minOf(playerBounds.width * image.height / image.width.toFloat(), playerBounds.height.toFloat())
     }
-    // Where the banner ends: a portrait clip's own bottom edge, its still's, or the credits'. The cover stretches from
-    // one to the other as a clip's shape comes to be known, and so does the backdrop hung from that edge.
-    val bannerTarget by rememberUpdatedState {
-        val stillBottom = stillBottomPx()
-        with(density) {
-            when {
-                clipPortrait && clipBottom > 0.dp -> clipBottom.toPx()
-                stillBottom > 0f -> stillBottom
-                else -> heroHeight.roundToPx().toFloat()
-            }
-        }
-    }
-    val bannerBottom = remember { Animatable(0f) }
-    fun bannerBottomPx(): Float = bannerBottom.value.takeIf { it > 0f } ?: bannerTarget()
-    val movingWithDock by rememberUpdatedState(dockMoving)
-    LaunchedEffect(bannerBottom) {
-        snapshotFlow { bannerTarget() }.collectLatest { target ->
-            // Put straight where nobody would see it travel, or while it would travel within another movement.
-            if (bannerBottom.value == 0f || target == 0f || heroT.value == 0f || p() >= 1f || movingWithDock) {
-                bannerBottom.snapTo(target)
-            } else {
-                bannerBottom.animateTo(target, spring(dampingRatio = 1f, stiffness = 200f, visibilityThreshold = 0.5f))
-            }
-        }
-    }
     // The clip's dissolve, held at the banner's height in pixels — see [clipFadeFraction].
     fun stillFadeFraction(): Float {
-        val bottom = bannerBottomPx()
+        val bottom = stillBottomPx()
         if (bottom <= 0f) return HERO_FADE_FRACTION
         return (with(density) { heroHeight.toPx() } * HERO_FADE_FRACTION / bottom).coerceIn(0f, 1f)
     }
     // Where a clip starts, read once as it mounts — see each — from its still,
     // so the first frame it paints is the one already on screen.
-    fun stillAtMount(): CanvasStill? = Snapshot.withoutReadObservation { still() ?: fullStill() }
+    fun stillAtMount(): CanvasStill? = Snapshot.withoutReadObservation { still() }
     val onStillCaptured: (ImageBitmap?, Long) -> Unit = { image, position ->
-        val url = canvas?.url
-        // Not read: whatever is kept is an older frame, which still stands in better than the plain cover would.
-        if (image != null && url != null) CanvasStills.keep(CanvasStill(url, image, position)) else CanvasStills.playedOn()
+        val url = stillClip?.url
+        if (image != null && url != null) {
+            CanvasStills.current = CanvasStill(url, image, position)
+            CanvasStills.fresh = true
+        } else {
+            CanvasStills.current = null
+        }
     }
-    val onClipResumed: () -> Unit = { CanvasStills.playedOn() }
+    val onClipResumed: () -> Unit = { CanvasStills.fresh = false }
     if (dock != null) {
         val clipShown by rememberUpdatedState(stillClip != null)
         val clipUrl by rememberUpdatedState(stillUrl)
@@ -2426,28 +2355,13 @@ fun NowPlayingScreen(
         DisposableEffect(dock) {
             dock.flightReady = {
                 !clipShown || !clipRendered.value ||
-                    CanvasStills.fresh(clipUrl)
+                    (CanvasStills.fresh && CanvasStills.current?.url == clipUrl)
             }
             onDispose { dock.flightReady = { true } }
         }
     }
     // The sleeve, drawn over the faded player while it docks — see the sleeve.
     val sleeveLayer = rememberGraphicsLayer()
-    // The strip over the artwork's top (the shade under the status bar, the handle, the caption), drawn over the sleeve in
-    // turn: under it for the whole flight, all of it appeared at once as a full-bleed cover landed.
-    val headLayer = rememberGraphicsLayer()
-    // Where the player is drawn within itself in the morph: as wide as its card, and starting tucked into the bar it opens
-    // from. Its left edge, its top, and its width.
-    fun morphPane(width: Float): Rect? {
-        if (dock?.morphing?.invoke() != true || width <= 0f) return null
-        val gone = 1f - dockT()
-        val bar = dock.miniContainerOnScreen()
-        if (bar == null || gone <= 0f) return null
-        return Rect(
-            Offset((bar.left - (dockFrame.anchor?.x ?: 0f)) * gone, if (dock.rising()) -headTuck * gone else 0f),
-            Size(width - gone * (width - bar.width), 0f),
-        )
-    }
 
     // The player's own end of the docking, for whichever shape it takes: where
     // it sits on screen, the fade, and the artwork drawn over that fade.
@@ -2489,14 +2403,6 @@ fun NowPlayingScreen(
                     val portalScale = dockFrame.portalScale
                     scale(portalScale, portalScale, pivot = Offset.Zero) { drawLayer(sleeveLayer) }
                 }
-                if (!landscape && headLayer.size.width > 0) {
-                    headLayer.alpha = dockFade()
-                    val pane = morphPane(size.width)
-                    val paneScale = if (pane == null) 1f else pane.width / size.width
-                    translate(pane?.left ?: 0f, pane?.top ?: 0f) {
-                        scale(paneScale, paneScale, pivot = Offset.Zero) { drawLayer(headLayer) }
-                    }
-                }
             }
         }
         // Never quite zero while docking. A layer at alpha 0 is skipped
@@ -2505,17 +2411,7 @@ fun NowPlayingScreen(
         // way home the cover went on being drawn from a stale recording,
         // bigger and higher than the bar's. One step of 255 is nothing to
         // look at and keeps the subtree drawing.
-        .graphicsLayer {
-            alpha = if (docking()) dockFade().coerceAtLeast(DOCK_FADE_FLOOR) else 1f
-            // The artwork is drawn outside this, on a way of its own.
-            morphPane(size.width)?.let { pane ->
-                transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = pane.width / size.width
-                scaleY = pane.width / size.width
-                translationX = pane.left
-                translationY = pane.top
-            }
-        }
+        .graphicsLayer { alpha = if (docking()) dockFade().coerceAtLeast(DOCK_FADE_FLOOR) else 1f }
 
     // The ⋯ menu's frost for the drawers and popups over the player — see
     // [FrostedPlayerFrame], which records the player for it and draws them
@@ -2958,15 +2854,14 @@ fun NowPlayingScreen(
                 // Default: the artwork's own mesh under the main player, with the
                 // blurred cover fading in over it for the lyrics and queue, which
                 // have no sleeve for a mesh to carry on from.
-                val legacyMeshBackdrop = !tabletArtworkBackdrop &&
-                    !(spotifyCanvasPresentation && bannerUp) &&
+                val legacyMeshBackdrop = !tabletArtworkBackdrop && !spotifyCanvasPresentation &&
                     playerTheme == PlayerTheme.LEGACY
                 val artworkMeshBackdrop = !tabletArtworkBackdrop && playerTheme == PlayerTheme.DEFAULT
                 val fullArtworkBackdropAlpha by animateFloatAsState(
                     targetValue = if (
                         !legacyMeshBackdrop &&
                         (tabletArtworkBackdrop || fullArtworkBlurImage != null) &&
-                        (!spotifyCanvasPresentation || !bannerUp || lyricsOpen || queueOpen) &&
+                        (!spotifyCanvasPresentation || lyricsOpen || queueOpen) &&
                         !artworkMeshBackdrop
                     ) 1f else 0f,
                     animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
@@ -3004,16 +2899,20 @@ fun NowPlayingScreen(
                             trackKey = song.videoId,
                             imageUrl = remoteArt,
                             canvasFrame = { canvasFrame },
-                            // Down with the cover's edge as a card grows into the banner: the colours under it are the
-                            // ones it ends in the whole way.
-                            seam = { with(density) { (bannerBottomPx() * heroT.value).toDp() } },
-                            // Not for a cover meant to be full screen that is not there yet: it would dim as it loads.
-                            card = { if (coverMode != CoverMode.FULL && playerFillsWindow(windowWidth)) 1f - heroT.value else 0f },
+                            seamTarget = {
+                                val stillBottom = stillBottomPx()
+                                when {
+                                    clipPortrait -> clipBottom
+                                    stillBottom > 0f -> with(density) { stillBottom.toDp() }
+                                    heroMode -> heroHeight
+                                    else -> 0.dp
+                                }
+                            },
                             // Whole until the blurred cover has covered it, rather than
                             // the two fading through each other and dipping toward the
                             // black beneath, and out of the frame altogether after that.
                             alpha = {
-                                if ((spotifyCanvasPresentation && bannerUp && !lyricsOpen && !queueOpen) || fullArtworkBackdropAlpha >= 1f) 0f else 1f
+                                if ((spotifyCanvasPresentation && !lyricsOpen && !queueOpen) || fullArtworkBackdropAlpha >= 1f) 0f else 1f
                             },
                         )
                     }
@@ -3025,35 +2924,9 @@ fun NowPlayingScreen(
                 // Mount once, behind the controls. A known portrait aspect changes the
                 // invisible view to full-player bounds before its first frame is shown.
                 if (heroMode && heroHeight > 0.dp) {
-                    // A full-screen Canvas's last frame, under it: what is seen until the clip has painted.
-                    if (fullStillUrl != null) {
-                        Box(
-                            Modifier.fillMaxSize().then(pauseLook).drawBehind {
-                                val shown = fullStillShown()
-                                if (shown > 0f && canvasCover() < 1f) fullStill()?.let { drawCropped(it.image, shown) }
-                            },
-                        )
-                    }
                     heroClipMounted?.let { clip ->
                         val stillStart = remember(clip.url) { stillAtMount() }
-                        // The cover gets there first: up to full screen, and into the clip's own shape once that is
-                        // known. Only then does the one dissolve into the other, in the same place and at the same size.
-                        var coverInPlace by remember(clip.url) {
-                            mutableStateOf(
-                                stillStart != null && Snapshot.withoutReadObservation { heroT.value } >= BANNER_THERE,
-                            )
-                        }
-                        val shapeKnown = clipFullscreen || canvasAspect > 0f
-                        LaunchedEffect(clip.url, shapeKnown) {
-                            if (!shapeKnown) return@LaunchedEffect
-                            snapshotFlow {
-                                heroT.value >= BANNER_THERE && abs(bannerBottomPx() - bannerTarget()) < 2f
-                            }.first { it }
-                            coverInPlace = true
-                        }
                         CanvasArtworkPlayer(
-                            underCover = true,
-                            mayShow = coverInPlace,
                             canvas = clip,
                             isPlaying = isPlaying,
                             // Paused for the whole collapse into the queue/lyrics panel
@@ -3101,8 +2974,7 @@ fun NowPlayingScreen(
                             resumeDelayMs = if (clipFullscreen) SPOTIFY_CANVAS_RESUME_DELAY_MS else 0L,
                             startPositionMs = stillStart?.positionMs ?: 0L,
                             revealInstantly = stillStart != null,
-                            captureStill = stillMoving,
-                            keepsStill = true,
+                            captureStill = stillMoving && !clipFullscreen,
                             onStillCaptured = onStillCaptured,
                             onResumed = onClipResumed,
                             onRenderedChanged = { canvasRendered = it },
@@ -3310,19 +3182,6 @@ fun NowPlayingScreen(
                             .fillMaxWidth()
                             .height(topStrip)
                             .then(zones.zone(PlayerZone.TOP_BAR))
-                            // While the player docks it is drawn over the artwork in flight: see [headLayer]. Recorded
-                            // from the screen's top, which is where the shade starts.
-                            .drawWithContent {
-                                if (docking()) {
-                                    val above = statusBarTop.toPx()
-                                    val whole = IntSize(size.width.roundToInt(), (size.height + above).roundToInt())
-                                    headLayer.record(size = whole) {
-                                        translate(top = above) { this@drawWithContent.drawContent() }
-                                    }
-                                } else {
-                                    drawContent()
-                                }
-                            }
                             .drawBehind {
                                 // Translated rather than offset: the gradient is laid
                                 // out from the canvas origin, not from the rect's.
@@ -3348,13 +3207,13 @@ fun NowPlayingScreen(
                                     IntOffset(
                                         x = 0,
                                         y = lerp(
-                                            11.dp,
+                                            6.dp,
                                             (topStrip - 5.dp).coerceAtLeast(0.dp) / 2,
                                             p(),
                                         ).roundToPx(),
                                     )
                                 }
-                                .width(PLAYER_HANDLE_WIDTH)
+                                .width(38.dp)
                                 .height(5.dp)
                                 .graphicsLayer { alpha = spotifyChromeAlpha }
                                 .shadow(2.dp, RoundedCornerShape(3.dp), clip = false)
@@ -3625,7 +3484,7 @@ fun NowPlayingScreen(
                             return ((queueShiftPx() + header) / (header * 0.6f)).coerceIn(0f, 1f)
                         }
                         fun artSize(): Dp = lerp(fullArt, THUMB_SIZE, p())
-                        fun artTop(): Dp = lerp(groupTop + CARD_DROP, queueShiftDp(), p())
+                        fun artTop(): Dp = lerp(groupTop, queueShiftDp(), p())
                         // Expanded and height-bound, the sleeve is narrower than the
                         // player and has to be centred in it; collapsed, it belongs
                         // hard against the left edge with the credits beside it.
@@ -3754,9 +3613,12 @@ fun NowPlayingScreen(
                             val banner = with(density) {
                                 Rect(
                                     offset = Offset(-(playerBounds.width - boxWidthPx) / 2f, bannerTopPx.toFloat()),
-                                    // As tall as a portrait clip is, over one, from
-                                    // the same top edge.
-                                    size = Size(playerBounds.width.toFloat(), bannerBottomPx()),
+                                    // A portrait clip's still is as tall as the clip
+                                    // is, from the same top edge.
+                                    size = Size(
+                                        playerBounds.width.toFloat(),
+                                        stillBottomPx().takeIf { it > 0f } ?: heroHeight.roundToPx().toFloat(),
+                                    ),
                                 )
                             }
                             val thumbSide = with(density) { THUMB_SIZE.roundToPx().toFloat() }
@@ -3808,17 +3670,6 @@ fun NowPlayingScreen(
                         // the sheet has gone.
                         fun towardsDock(rect: Rect, mini: Rect?): Rect {
                             if (mini == null) return rect
-                            if (dock?.morphing?.invoke() == true) {
-                                // A straight line on screen, from the bar to where the artwork stands with the morph
-                                // over: not to its place in the player, which is itself on its way and bent the line.
-                                val t = artT()
-                                val home = rect.translate(0f, dock.morphBase().toInt() - dockFrame.offset)
-                                val grown = t.pow(ART_GROWTH)
-                                return Rect(
-                                    offset = lerp(mini.topLeft, home.topLeft, t),
-                                    size = lerp(mini.size, home.size, grown),
-                                )
-                            }
                             val unridden = dockFrame.offset * (1f - dockFrame.ride)
                             return lerp(mini, rect.translate(0f, -unridden), dockT())
                         }
@@ -3826,7 +3677,7 @@ fun NowPlayingScreen(
                         // it docks.
                         fun sleeveShown(): Float = bannerShown() * dockT()
                         fun sleeveCorner(): Dp {
-                            val corner = PLAYER_ART_CORNER * (1f - sleeveShown())
+                            val corner = 8.dp * (1f - sleeveShown())
                             val t = dockT()
                             return if (dock == null || t >= 1f) corner else lerp(dock.miniArtCorner(), corner, t)
                         }
@@ -3864,7 +3715,11 @@ fun NowPlayingScreen(
                                     // within this, and for the player's own draw.
                                     val mini = miniInBox()
                                     val open = sleeveRect()
-                                    if (mini != null) dockFrame.ride = dockRide(open, mini)
+                                    // In the morph the player does not travel with the sheet, so the artwork
+                                    // goes the straight way between the bar and its place.
+                                    if (mini != null) {
+                                        dockFrame.ride = if (dock?.morphing?.invoke() == true) 1f else dockRide(open, mini)
+                                    }
                                     val rect = towardsDock(open, mini)
                                     dockFrame.miniInBox = mini
                                     dockFrame.sleeve = rect
@@ -3877,10 +3732,6 @@ fun NowPlayingScreen(
                                         dockFrame.portalLeft = (boxLeftPx + x).toFloat()
                                         dockFrame.portalScale = 1f
                                         dockFrame.portalTop = (y - bannerTopPx).toFloat()
-                                        dock?.flyingArt = if (mini == null) null else Rect(
-                                            Offset(dockFrame.portalLeft, dockFrame.portalTop),
-                                            Size(rect.width, rect.height),
-                                        )
                                         placeable.place(x, y)
                                     }
                                 }
@@ -3924,7 +3775,7 @@ fun NowPlayingScreen(
                                     // Whole while the clip's still is standing in for it.
                                     alpha = (
                                         if (stillTakesOver()) 1f
-                                        else if (heroClip != null) coverOverClip(maxOf(canvasCover(), fullStillShown()))
+                                        else if (heroClip != null) 1f - canvasCover()
                                         else 1f
                                         ) * queueHeaderFade() *
                                         // A music video has no square sleeve: its
@@ -3934,9 +3785,7 @@ fun NowPlayingScreen(
                                         (if (!videoMode || docking()) 1f else (p() * 2f - 1f).coerceIn(0f, 1f))
                                 }
                                 .graphicsLayer {
-                                    // The banner's own share, not what is left of it in flight: a cover on its way to being
-                                    // the banner cast one for the first half of the way, a dark edge that came and went.
-                                    val shown = bannerShown()
+                                    val shown = sleeveShown()
                                     // A drop shadow grounds a photo; on the flat
                                     // placeholder tile it has nothing to sit behind, so
                                     // it just reads as a second, darker square ringing
@@ -4104,13 +3953,6 @@ fun NowPlayingScreen(
                                 // loading still finishes in the background and
                                 // [PlayerArtwork.loaded] still flips the moment it does.
                                 modifier = pictureModifier
-                                    .graphicsLayer {
-                                        // Softening as it leaves. Not a frame of the clip itself, which is the same picture.
-                                        val left = if (heroClip == null || p() > 0f || docking() || still() != null) 0f
-                                        else 1f - coverOverClip(canvasCover())
-                                        val blur = COVER_MELT_BLUR.toPx() * left
-                                        renderEffect = if (blur > 0.5f && left < 1f) BlurEffect(blur, blur, TileMode.Clamp) else null
-                                    }
                                     .drawWithContent {
                                         val frame = still()
                                         if (frame == null) {
@@ -4154,7 +3996,6 @@ fun NowPlayingScreen(
                                         revealInstantly = stillStart != null,
                                         offerCover = { coverReader.value = it },
                                         captureStill = stillMoving,
-                                        keepsStill = true,
                                         onStillCaptured = onStillCaptured,
                                         onResumed = onClipResumed,
                                         onRenderedChanged = { canvasRendered = it },
@@ -4293,7 +4134,7 @@ fun NowPlayingScreen(
                                         VideoLoadingBackdrop(
                                             Modifier
                                                 .fillMaxSize()
-                                                .clip(RoundedCornerShape(PLAYER_ART_CORNER)),
+                                                .clip(RoundedCornerShape(10.dp)),
                                         )
                                     }
                                     MusicVideoSurface(
@@ -4302,7 +4143,7 @@ fun NowPlayingScreen(
                                         onRenderedChanged = { videoRendered = it },
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .clip(RoundedCornerShape(PLAYER_ART_CORNER)),
+                                            .clip(RoundedCornerShape(10.dp)),
                                     )
                                     VideoCornerControls(
                                         fullscreen = false,
@@ -4482,8 +4323,8 @@ fun NowPlayingScreen(
                                     onClick = onToggleLike,
                                     active = liked,
                                     haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
+                                    modifier = Modifier.offset(x = 6.dp).size(40.dp),
                                 )
-                                Spacer(Modifier.width(8.dp))
                             }
                             // While the lyrics are up the menu glyph becomes the share
                             // entry: the same pick mode a long-press on a line opens,
@@ -4499,6 +4340,7 @@ fun NowPlayingScreen(
                             val lyricsShareGlyphVisible = lyricsOpen && collapseDone && lyricsShareEnabled &&
                                 !lyrics.isNullOrEmpty() && (!lyricsControlsOpen || lyricPicker.picking)
                             CircleGlyph(
+                                modifier = Modifier.offset(x = 6.dp).size(40.dp),
                                 icon = when {
                                     showRevertCue -> Icons.AutoMirrored.Rounded.Undo
                                     lyricsShareGlyphVisible && lyricPicker.picking -> Icons.Rounded.Close
@@ -4854,31 +4696,35 @@ fun NowPlayingScreen(
                     }
                     }
                     val transitionWindow by PlayerSettings.smartTransitionWindow.collectAsStateWithLifecycle()
-                    PlayerScrubber(
-                        shown = shown,
-                        durationMs = durationMs,
-                        loading = versionSwitching,
-                        mixing = mixing && !scrub.scrubbing,
-                        // Hidden while scrubbing: the planner is still describing
-                        // where the transition *would* be, and a marker sitting under
-                        // a finger that is moving the playhead invites reading it as
-                        // a drag target.
-                        transitionWindow = transitionWindow
-                            ?.takeIf { !scrub.scrubbing && it.end > it.start }
-                            ?.let { it.start..it.end },
-                        onScrub = onScrub,
-                        onScrubFinished = onScrubFinished,
-                    ) {
-                        // Over a full-screen Canvas the deck is blurred already, and the clip is no source of the glass.
-                        CompositionLocalProvider(LocalPlayerGlass provides LocalPlayerGlass.current.takeUnless { spotifyCanvasPresentation }) {
-                            PlaybackQualityLabel(
-                                song = song,
-                                isLoading = isLoading,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(horizontal = 8.dp),
-                            )
+                    // Zenith rhythm: the scrubber rides up under the title while the lyric line is off.
+                    Box(Modifier.offset(y = if (lyricStripGone) (-16).dp else 0.dp)) {
+                        PlayerScrubber(
+                            shown = shown,
+                            durationMs = durationMs,
+                            loading = versionSwitching,
+                            mixing = mixing && !scrub.scrubbing,
+                            // Hidden while scrubbing: the planner is still describing
+                            // where the transition *would* be, and a marker sitting under
+                            // a finger that is moving the playhead invites reading it as
+                            // a drag target.
+                            transitionWindow = transitionWindow
+                                ?.takeIf { !scrub.scrubbing && it.end > it.start }
+                                ?.let { it.start..it.end },
+                            onScrub = onScrub,
+                            onScrubFinished = onScrubFinished,
+                        ) {
+                            // Over a full-screen Canvas the deck is blurred already, and the clip is no source of the glass.
+                            CompositionLocalProvider(LocalPlayerGlass provides LocalPlayerGlass.current.takeUnless { spotifyCanvasPresentation }) {
+                                PlaybackQualityLabel(
+                                    song = song,
+                                    isLoading = isLoading,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(horizontal = 8.dp),
+                                )
+                            }
                         }
+
                     }
 
                     val transport: @Composable () -> Unit = {
@@ -4912,7 +4758,7 @@ fun NowPlayingScreen(
                         }
                         // The volume slider already has 13dp below its drawn track.
                         // Balance that invisible inset with the caption gap below the icons.
-                        Spacer(Modifier.height(12.dp + gapShare))
+                        Spacer(Modifier.height(gapShare))
                     } else {
                         // No volume bar: its height is shared out by the gaps instead (see
                         // [gapShare]), so the transport sits centred between the scrubber and
@@ -4930,7 +4776,7 @@ fun NowPlayingScreen(
                                 .then(
                                     if (previewMode) {
                                         zones.zone(PlayerZone.VOLUME) { r ->
-                                            val bottom = r.bottom - with(density) { (12.dp + shownGapShare).toPx() }
+                                            val bottom = r.bottom - with(density) { shownGapShare.toPx() }
                                             val h = with(density) { VOLUME_ROW_HEIGHT.toPx() }
                                             Rect(r.left, bottom - h, r.right, bottom)
                                         }
@@ -4942,7 +4788,7 @@ fun NowPlayingScreen(
                     }
 
                     playerActions()
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(45.dp))
                     }
                     }
                     }

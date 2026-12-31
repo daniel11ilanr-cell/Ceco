@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.screens.playereditor
 
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
@@ -29,7 +28,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.BackdropMotion
-import com.music.bitchord.data.settings.CoverMode
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.BitChordIcons
@@ -168,8 +166,7 @@ private fun topBarCards(): List<OptionCard> {
 
 @Composable
 private fun coverCards(windowWidth: Dp): List<OptionCard> {
-    val coverMode by AppSettings.coverMode.collectAsStateWithLifecycle()
-    val coverLabel: @Composable (CoverMode) -> String = { it.localizedLabel() }
+    val fullBleed by AppSettings.fullBleedArtwork.collectAsStateWithLifecycle()
     val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val squareVideo by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
     return buildList {
@@ -177,9 +174,9 @@ private fun coverCards(windowWidth: Dp): List<OptionCard> {
         if (fullBleedArtworkAvailable(windowWidth)) {
             add(
                 OptionCard(
-                    null, SfIcons.EdFullscreen, stringResource(R.string.cover_mode),
-                    choice = { WordChoice(CoverMode.entries.toList(), coverMode, coverLabel, AppSettings::setCoverMode) },
-                ),
+                    null, SfIcons.EdFullscreen, stringResource(R.string.full_screen_cover_art), stringResource(R.string.element_cover_full_desc),
+                    onClick = { AppSettings.setFullBleedArtwork(!fullBleed) },
+                ) { EditorSwitch(fullBleed, AppSettings::setFullBleedArtwork) },
             )
         }
         add(
@@ -224,7 +221,7 @@ internal fun <T> WordChoice(items: List<T>, selected: T, label: @Composable (T) 
                     color = if (on) Color.White else Color.White.copy(alpha = 0.75f),
                     fontSize = 13.sp,
                     fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
                 )
             }
         }

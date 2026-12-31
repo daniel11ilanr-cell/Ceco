@@ -217,6 +217,7 @@
     <string name="reduce_animation_subtitle">Zatrzymuje gradient głównego odtwarzacza zamiast dryfowania</string>
     <string name="disable_blend_effects">Wyłącz efekty mieszania</string>
     <string name="disable_blend_effects_subtitle">Pokazuje ikony, tekst i ciemne menu odtwarzacza w czystej bieli zamiast barwić je kolorem okładki</string>
+    <string name="full_screen_cover_art">Pełnoekranowa okładka</string>
     <string name="animated_cover_art">Animowana okładka</string>
     <string name="synced_lyrics">Zsynchronizowany tekst</string>
     <string name="synced_lyrics_subtitle">Podświetla słowa na odtwarzaczu w miarę ich śpiewania</string>
@@ -247,6 +248,7 @@
     <string name="system">System</string>
     <string name="light">Jasny</string>
     <string name="dark">Ciemny</string>
+    <string name="full_screen_cover_art_subtitle">Wyświetla okładkę na całym ekranie odtwarzacza zamiast kwadratowej okładki</string>
     <string name="full_screen_detail_cover">Pełnoekranowa okładka albumu/playlisty</string>
     <string name="full_screen_detail_cover_subtitle">Wyświetla okładki albumów i playlist do krawędzi strony zamiast w ramce</string>
     <string name="animated_cover_art_subtitle">Odtwarza animowaną okładkę dostępną w niektórych wydaniach zamiast statycznej</string>
@@ -2338,6 +2340,7 @@
     <string name="playlist_description">Opis</string>
     <string name="playlist_description_hint">Do czego służy, dla kogo jest…</string>
     <string name="voice_search">Wyszukiwanie głosowe</string>
+    <string name="glass_opacity">Krycie szkła</string>
     <string name="glass_material">Materiał</string>
     <string name="glass_material_glass">Szkło</string>
     <string name="glass_material_solid">Pełne wypełnienie</string>
@@ -2930,10 +2933,7 @@
     <string name="element_status_bar_desc">Zegar i bateria u góry</string>
     <string name="element_mini_lyrics_desc">Jedna linijka tekstu nad paskiem</string>
     <string name="element_volume_desc">Suwak głośności</string>
-    <string name="cover_mode">Widok okładki</string>
-    <string name="cover_mode_auto">Automatyczny</string>
-    <string name="cover_mode_card">Karta</string>
-    <string name="cover_mode_full">Pełny ekran</string>
+    <string name="element_cover_full_desc">Okładka do krawędzi</string>
     <string name="element_cover_animated_desc">Pętla wideo okładki</string>
     <string name="element_cover_square_desc">Filmy jako kwadraty</string>
     <string name="element_bg_video_desc">Pętla wideo w tle</string>
@@ -2964,19 +2964,6 @@
     <string name="glass_style_liquid_about">Zmienia się wraz z rozmiarem: przejrzyste i prawie bez rozmycia w paskach, głębokie w panelach.</string>
     <string name="glass_style_prism">Jednolite</string>
     <string name="glass_style_prism_about">Ta sama mleczna powłoka w każdym rozmiarze, z odrobiną koloru na krawędziach pasków.</string>
-    <string name="light_glass">Lekkie szkło</string>
-    <string name="light_glass_about">To samo szkło, znacznie lżejsze dla telefonu.</string>
-    <string name="solid_transparency">Przezroczystość</string>
-    <string name="solid_transparency_about">To, co z tyłu, prześwituje w rozmyciu.</string>
-    <string name="device_preset_level">Poziom %1$d</string>
-    <string name="preset_animations">Animacje</string>
-    <string name="preset_lyrics_blur">Rozmycie tekstu</string>
-    <string name="device_preset">Ustawienia dla urządzenia</string>
-    <string name="device_preset_high">Wyższa półka</string>
-    <string name="device_preset_mid">Średnia półka</string>
-    <string name="device_preset_low">Niższa półka</string>
-    <string name="device_preset_recommended">Zalecane dla tego telefonu.</string>
-    <string name="device_preset_custom">Masz własną kombinację ustawień.</string>
     <string name="lyrics_own">Twój tekst</string>
     <string name="lyrics_own_add">Dodaj własny tekst</string>
     <string name="lyrics_own_formats">Tekst, LRC, TTML, SRT i inne</string>

@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.screens
 
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,8 +70,7 @@ private val GrayInk = Color(0xFF8E8E93)
 @Composable
 internal fun <T> PreviewTiles(
     items: List<T>,
-    /** None, where what is set is not one of them. */
-    selected: T?,
+    selected: T,
     label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
@@ -102,7 +100,7 @@ internal fun <T> PreviewTiles(
                     fontSize = 12.sp,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
                 )
             }
         }

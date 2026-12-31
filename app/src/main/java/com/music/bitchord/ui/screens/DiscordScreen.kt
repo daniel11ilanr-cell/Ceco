@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.screens
 
-import com.music.bitchord.ui.components.RemoveRed
 import com.music.bitchord.ui.icons.SfIcons
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
@@ -380,7 +379,6 @@ fun DiscordScreen(
             SettingsGroup {
                 DestructiveRow(
                     label = stringResource(R.string.disconnect),
-                    color = RemoveRed,
                     onClick = {
                         AppSettings.clearDiscordAccount()
                         clearDiscordWebSession()

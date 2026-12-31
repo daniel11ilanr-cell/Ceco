@@ -15,7 +15,6 @@ import android.graphics.SurfaceTexture
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.util.Log
 import android.view.PixelCopy
 import android.view.Surface
@@ -24,7 +23,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,9 +47,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.annotation.RequiresApi
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -68,9 +64,6 @@ import com.music.bitchord.data.Http
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasCache
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -90,15 +83,6 @@ private const val TAG = "CanvasArtworkPlayer"
  */
 private const val REPAINT_TIMEOUT_MS = 700L
 
-/** How long into a clip its first frame is kept: past its fade in, and into the clip rather than on its opening frame. */
-private const val FIRST_STILL_AFTER_MS = 1_200L
-
-/** The waits before each try at a clip that failed. After the last, the frame kept of it is what stays. */
-private val RETRY_AFTER_MS = longArrayOf(1_500L, 4_000L, 10_000L, 30_000L, 60_000L)
-
-/** A clip that has held this long is a sound one: its next failure starts the waits over. */
-private const val STEADY_MS = 20_000L
-
 /** How long after a clip leaves the screen its player is released — see its onDispose. */
 private const val DEFERRED_RELEASE_MS = 1_000L
 
@@ -117,16 +101,6 @@ private class ResumeGate {
      * resized, and taken at its word then, an empty clip was put on screen over the cover.
      */
     var painted = false
-
-    /** Whether the app is off the screen, where nothing painted can be trusted to last. */
-    var away = false
-
-    /** The buffer the view held as the app left: seen again on the way back, it is not a new picture. */
-    var staleBuffer = Long.MIN_VALUE
-
-    /** Failures since the clip last held steady, and when it last came up. */
-    var failures = 0
-    var shownAt = 0L
 }
 
 /** What a clip's player needs to leave the screen without blocking it. */
@@ -256,18 +230,11 @@ internal fun AndroidCanvasArtworkPlayer(
     captureStill: Boolean = false,
     onStillCaptured: (ImageBitmap?, Long) -> Unit = { _, _ -> },
     onResumed: () -> Unit = {},
-    /** See [CanvasArtworkPlayer]'s parameter of the same name. */
-    keepsStill: Boolean = false,
-    underCover: Boolean = false,
-    mayShow: Boolean = true,
 ) {
     val context = LocalContext.current
 
     var url by remember(canvas.url) { mutableStateOf(canvas.url) }
     var rendered by remember(canvas.url) { mutableStateOf(false) }
-    // Whether what the view held is gone, rather than only on its way out: nothing of it may be taken for a cover while
-    // [rendered]'s fade catches up, which off the screen it does not even start to.
-    var lost by remember(canvas.url) { mutableStateOf(false) }
     // Aspect of the clip itself. Zero until the decoder reports it, which is
     // also the signal that there is nothing sensible to crop to yet.
     var clipAspect by remember(canvas.url) { mutableFloatStateOf(0f) }
@@ -315,11 +282,7 @@ internal fun AndroidCanvasArtworkPlayer(
                 repeatMode = Player.REPEAT_MODE_ONE
                 trackSelectionParameters = trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                    // Left to itself it takes the sharpest rendition the connection carries, which for a square cover is
-                    // twice as many pixels each way as the phone shows, decoded and drawn on every frame.
-                    .setMaxVideoSize(CanvasPlaybackLimits.MAX_WIDTH, CanvasPlaybackLimits.MAX_HEIGHT)
-                    .setMaxVideoBitrate(CanvasPlaybackLimits.MAX_BITRATE)
-                    .setMaxVideoFrameRate(CanvasPlaybackLimits.maxFrameRate)
+                    .apply { CanvasPlaybackLimits.maxFrameRate?.let(::setMaxVideoFrameRate) }
                     .build()
             }
     }
@@ -327,38 +290,19 @@ internal fun AndroidCanvasArtworkPlayer(
     // Puts the clip on screen, if there is a picture on its surface and it is laid out as it should be.
     fun reveal() {
         val view = textureView
-        if (rendered || view == null || gate.away) return
+        if (rendered || view == null) return
         val transformed = view.applyContentTransform(clipAspect, currentContentMode, currentAlignPortraitTop)
         val portrait = currentContentMode == CanvasContentMode.FIT_PORTRAIT && clipAspect > 0f && clipAspect < 1f
         val expected = currentPortraitRevealBounds
         val layoutReady = !portrait ||
             (expected != IntSize.Zero && view.width == expected.width && view.height == expected.height)
         if ((currentContentMode == CanvasContentMode.CROP || transformed) && layoutReady) {
-            lost = false
             rendered = true
-            gate.shownAt = SystemClock.elapsedRealtime()
             frameTick++
             Log.d(TAG, "first frame on surface (tick $frameTick, gen $surfaceGeneration)")
         }
     }
     val scope = rememberCoroutineScope()
-
-    // The frame on screen, kept for the caller to stand in for the clip. Read off the decoder's own output, not the
-    // view: the copy runs on the render thread and leaves this one free.
-    val reportStill by rememberUpdatedState(onStillCaptured)
-    val stillMode by rememberUpdatedState(contentMode)
-    val stillAlignTop by rememberUpdatedState(alignPortraitTop)
-    suspend fun keepStill() {
-        // Nothing on screen to keep — a clip that has only just mounted, its
-        // caller still holding the last still. Leave that one standing.
-        val view = textureView
-        if (!rendered || view == null) return
-        val position = player.currentPosition
-        val still = view.copyStill(player.videoSize, clipAspect, stillMode, stillAlignTop)
-        if (still != null) gate.holdingStill = true
-        Log.d(TAG, "still captured: ${still?.let { "${it.width}x${it.height}" }} at $position")
-        reportStill(still?.asImageBitmap(), position)
-    }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -368,10 +312,7 @@ internal fun AndroidCanvasArtworkPlayer(
                     width / videoSize.height
                 } else 0f
                 // Another rendition of the same clip is a pixel off the shape of the last: no reason to take it down.
-                if (aspect <= 0f || abs(aspect - clipAspect) > aspect * SAME_SHAPE) {
-                    rendered = false
-                    lost = true
-                }
+                if (aspect <= 0f || abs(aspect - clipAspect) > aspect * SAME_SHAPE) rendered = false
                 clipAspect = aspect
                 reportAspect(aspect)
                 textureView?.applyContentTransform(clipAspect, currentContentMode, currentAlignPortraitTop)
@@ -389,29 +330,14 @@ internal fun AndroidCanvasArtworkPlayer(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                Log.w(TAG, "clip failed: ${error.errorCodeName}")
-                if (rendered && SystemClock.elapsedRealtime() - gate.shownAt > STEADY_MS) gate.failures = 0
-                val failure = gate.failures++
-                val alternate = if (url == canvas.url) canvas.fallbackUrl else canvas.url
-                // One that never played may only be the rendition: the other one at once. One that did is worth waiting
-                // for as it is, the other being perhaps of another shape.
-                if (failure == 0 && !rendered && alternate != null) {
+                // One retry, at the other rendition. If that is the one that
+                // just failed there is nowhere left to go: leave the still
+                // art up rather than looping through a broken URL.
+                val alternate = canvas.fallbackUrl
+                if (alternate != null && alternate != url) {
                     url = alternate
-                    return
-                }
-                scope.launch {
-                    // The view still has the last picture: kept, it is what the clip fades out to.
-                    if (keepsStill) keepStill()
+                } else {
                     rendered = false
-                    val wait = RETRY_AFTER_MS.getOrNull(failure) ?: return@launch
-                    delay(wait)
-                    if (player.playbackState != Player.STATE_IDLE) return@launch
-                    if (gate.shownAt == 0L && alternate != null) {
-                        url = alternate
-                    } else {
-                        gate.painted = false
-                        player.prepare()
-                    }
                 }
             }
         }
@@ -438,7 +364,6 @@ internal fun AndroidCanvasArtworkPlayer(
 
     LaunchedEffect(url) {
         rendered = false
-        lost = true
         gate.painted = false
         clipAspect = 0f
         reportAspect(0f)
@@ -490,29 +415,6 @@ internal fun AndroidCanvasArtworkPlayer(
     // still back under it, and asked to paint the frame it is on: the frame arriving is what shows it again.
     val currentIsPlaying by rememberUpdatedState(isPlaying)
     var wasAway by remember { mutableStateOf(false) }
-    // Leaving the screen, for a caller with a still to stand in. The frame is taken as the app starts to go, while there
-    // is one, and once it is gone the view's picture is no longer counted on, playing or not: the still is up from the
-    // first frame of the way back, and the clip takes over from it when it has really painted.
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, keepsStill) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> scope.launch { keepStill() }
-                Lifecycle.Event.ON_STOP -> {
-                    gate.away = true
-                    gate.painted = false
-                    gate.staleBuffer = textureView?.surfaceTexture
-                        ?.let { runCatching { it.timestamp }.getOrNull() } ?: Long.MIN_VALUE
-                    rendered = false
-                    lost = true
-                }
-                Lifecycle.Event.ON_START -> gate.away = false
-                else -> Unit
-            }
-        }
-        if (keepsStill) lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
     LaunchedEffect(foreground) {
         if (!foreground) {
             wasAway = true
@@ -522,8 +424,6 @@ internal fun AndroidCanvasArtworkPlayer(
         wasAway = false
         // Playing, the next frame is only a moment off and repaints it.
         if (currentIsPlaying) return@LaunchedEffect
-        // Only paused, under a dialog say, and with its picture still up.
-        if (keepsStill && rendered) return@LaunchedEffect
         rendered = false
         gate.painted = false
         if (player.playbackState != Player.STATE_IDLE) {
@@ -536,13 +436,24 @@ internal fun AndroidCanvasArtworkPlayer(
         onDispose { currentOffer(null) }
     }
 
-    // And one each time the caller is about to move — see [captureStill].
+    // The frame on screen, kept for the caller to stand in for the clip while
+    // it moves — see [captureStill]. Read off the decoder's own output, not the
+    // view: the copy runs on the render thread and leaves this one free.
+    val reportStill by rememberUpdatedState(onStillCaptured)
     LaunchedEffect(captureStill) {
         if (!captureStill) return@LaunchedEffect
         // The pause was asked for this frame. Let the decoder's last frame land.
         withFrameMillis { }
         withFrameMillis { }
-        keepStill()
+        // Nothing on screen to keep — a clip that has only just mounted, its
+        // caller still holding the last still. Leave that one standing.
+        val view = textureView
+        if (!rendered || view == null) return@LaunchedEffect
+        val position = player.currentPosition
+        val still = view.copyStill(player.videoSize, clipAspect, contentMode, alignPortraitTop)
+        if (still != null) gate.holdingStill = true
+        Log.d(TAG, "still captured: ${still?.let { "${it.width}x${it.height}" }} at $position")
+        reportStill(still?.asImageBitmap(), position)
     }
 
     // Repaint onto a surface that has just been handed back. A TextureView's
@@ -574,8 +485,7 @@ internal fun AndroidCanvasArtworkPlayer(
         if (frameCapturePx <= 0) return@LaunchedEffect
         withFrameMillis { }
         val view = textureView ?: return@LaunchedEffect
-        val bitmap = view.copyFrame(frameCapturePx, player.videoSize, clipAspect, contentMode)
-            ?: view.captureAt(frameCapturePx, clipAspect, contentMode, alignPortraitTop)
+        val bitmap = view.captureAt(frameCapturePx, clipAspect, contentMode, alignPortraitTop)
         if (bitmap != null) {
             Log.d(TAG, "frame captured after rendered=true, size=${bitmap.width}x${bitmap.height}")
             onFrameCaptured(bitmap.asImageBitmap())
@@ -601,10 +511,9 @@ internal fun AndroidCanvasArtworkPlayer(
         while (isActive) {
             delay(interval)
             val view = textureView ?: continue
-            // Never read back off the view here: that holds the main thread until the render thread is done with it, a
-            // stumble each time. Missing one only leaves the colours where they are until the next.
-            val bitmap = view.copyFrame(frameCapturePx, player.videoSize, clipAspect, contentMode)
+            val bitmap = view.captureAt(frameCapturePx, clipAspect, contentMode, alignPortraitTop)
             if (bitmap != null) {
+                Log.d(TAG, "periodic frame captured, size=${bitmap.width}x${bitmap.height}")
                 onFrameCaptured(bitmap.asImageBitmap())
             } else {
                 Log.w(TAG, "periodic frame capture returned null")
@@ -612,29 +521,11 @@ internal fun AndroidCanvasArtworkPlayer(
         }
     }
 
-    // The still a clip starts on is its own first frame, and nothing is seen of the change. Coming back later, from a
-    // failure or from off the screen, the frame it finds up may be another: that is a fade.
-    var firstReveal by remember(canvas.url) { mutableStateOf(true) }
-    LaunchedEffect(rendered && mayShow) {
-        if (!rendered || !mayShow) return@LaunchedEffect
-        delay(100)
-        firstReveal = false
-    }
     val alpha by animateFloatAsState(
-        targetValue = if (rendered && mayShow) 1f else 0f,
-        animationSpec = if (revealInstantly && firstReveal) snap() else spring(dampingRatio = 1f, stiffness = 60f),
+        targetValue = if (rendered) 1f else 0f,
+        animationSpec = if (revealInstantly) snap() else tween(durationMillis = 320),
         label = "canvasAlpha",
     )
-    fun shownAlpha(): Float = if (lost) 0f else alpha
-
-    // One from early on, so that there is one whatever takes the clip away.
-    LaunchedEffect(rendered, keepsStill) {
-        if (!rendered || !keepsStill) return@LaunchedEffect
-        // Not while the cover is still leaving: its picture must not be swapped for another halfway.
-        snapshotFlow { shownAlpha() }.first { it >= 1f }
-        delay(FIRST_STILL_AFTER_MS)
-        keepStill()
-    }
 
     // Published rather than left for the caller to mirror with a second
     // animation off [onRenderedChanged]: one fade, one account of how far along
@@ -642,11 +533,11 @@ internal fun AndroidCanvasArtworkPlayer(
     // hidden behind a clip that is no longer mounted.
     val reportCover by rememberUpdatedState(onCoverChanged)
     LaunchedEffect(Unit) {
-        snapshotFlow { shownAlpha() * currentPresentationAlpha() }.collect { reportCover(it) }
+        snapshotFlow { alpha * currentPresentationAlpha() }.collect { reportCover(it) }
     }
     val currentOfferCover by rememberUpdatedState(offerCover)
     DisposableEffect(Unit) {
-        currentOfferCover { shownAlpha() * currentPresentationAlpha() }
+        currentOfferCover { alpha * currentPresentationAlpha() }
         onDispose {
             currentOfferCover(null)
             // The parent owns the still/canvas handoff. Never leave it holding
@@ -719,7 +610,6 @@ internal fun AndroidCanvasArtworkPlayer(
                         // artwork immediately so an empty replacement surface
                         // can never become the only visible artwork layer.
                         rendered = false
-                        lost = true
                         gate.painted = false
                         // Going with the player — see [Teardown.orphan].
                         if (currentPausedForTransition || teardown.disposed) {
@@ -732,7 +622,7 @@ internal fun AndroidCanvasArtworkPlayer(
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
                         delegate?.onSurfaceTextureUpdated(surface)
                         // An update with no picture in it: see [ResumeGate.painted].
-                        if (!gate.painted && (surface.timestamp == 0L || surface.timestamp == gate.staleBuffer)) return
+                        if (!gate.painted && surface.timestamp == 0L) return
                         // A frame while playing is the clip moving on from its still.
                         if (gate.holdingStill && player.playWhenReady) {
                             gate.holdingStill = false
@@ -795,7 +685,7 @@ internal fun AndroidCanvasArtworkPlayer(
                 val shown = if (contentMode == CanvasContentMode.FIT_PORTRAIT && clipAspect <= 0f) {
                     0f
                 } else {
-                    (if (underCover) clipUnderCover(shownAlpha()) else leadIn(shownAlpha())) * presentationAlpha()
+                    leadIn(alpha) * presentationAlpha()
                 }
                 textureView?.let { if (it.alpha != shown) it.alpha = shown }
                 drawContent()
@@ -858,54 +748,6 @@ private fun TextureView.captureAt(
 }
 
 /**
- * What [captureAt] gives, copied straight off the decoder's last buffer and away from the main thread. Null where there is
- * nothing to copy, or it can't be.
- */
-private suspend fun TextureView.copyFrame(
-    maxPx: Int,
-    video: VideoSize,
-    clipAspect: Float,
-    contentMode: CanvasContentMode,
-): Bitmap? {
-    val texture = surfaceTexture?.takeUnless { it.isReleased } ?: return null
-    if (width <= 0 || height <= 0 || clipAspect <= 0f || video.width <= 0) return null
-    val viewAspect = width.toFloat() / height
-    return withContext(Dispatchers.Default) {
-        val whole = Bitmap.createBitmap(
-            (if (clipAspect >= 1f) maxPx.toFloat() else maxPx * clipAspect).roundToInt().coerceAtLeast(1),
-            (if (clipAspect >= 1f) maxPx / clipAspect else maxPx.toFloat()).roundToInt().coerceAtLeast(1),
-            Bitmap.Config.ARGB_8888,
-        )
-        if (texture.copyInto(whole) != PixelCopy.SUCCESS) return@withContext null
-        // Contained, all of it shows. Covering, only the middle does.
-        if (contentMode == CanvasContentMode.FIT_PORTRAIT && clipAspect < 1f) return@withContext whole
-        val shownWidth = (if (clipAspect > viewAspect) whole.height * viewAspect else whole.width.toFloat())
-            .roundToInt().coerceIn(1, whole.width)
-        val shownHeight = (if (clipAspect > viewAspect) whole.height.toFloat() else whole.width / viewAspect)
-            .roundToInt().coerceIn(1, whole.height)
-        Bitmap.createBitmap(whole, (whole.width - shownWidth) / 2, (whole.height - shownHeight) / 2, shownWidth, shownHeight)
-    }
-}
-
-/** The decoder's last buffer into [bitmap], scaled to it; one of [PixelCopy]'s results. */
-private suspend fun SurfaceTexture.copyInto(bitmap: Bitmap): Int = runCatching {
-    suspendCancellableCoroutine { continuation ->
-        val surface = Surface(this)
-        PixelCopy.request(
-            surface,
-            bitmap,
-            { result ->
-                // Let go here rather than on cancellation: the copy may
-                // still be reading from it.
-                surface.release()
-                if (continuation.isActive) continuation.resume(result)
-            },
-            mainHandler,
-        )
-    }
-}.getOrDefault(PixelCopy.ERROR_UNKNOWN)
-
-/**
  * The clip's current frame at the size it is shown, for a caller to draw in
  * its place — see [AndroidCanvasArtworkPlayer]'s `captureStill`.
  *
@@ -941,7 +783,22 @@ private suspend fun TextureView.copyStill(
         (videoHeight * scale).roundToInt().coerceAtLeast(1),
         Bitmap.Config.ARGB_8888,
     )
-    val result = texture.copyInto(bitmap)
+    val result = runCatching {
+        suspendCancellableCoroutine { continuation ->
+            val surface = Surface(texture)
+            PixelCopy.request(
+                surface,
+                bitmap,
+                { result ->
+                    // Let go here rather than on cancellation: the copy may
+                    // still be reading from it.
+                    surface.release()
+                    if (continuation.isActive) continuation.resume(result)
+                },
+                mainHandler,
+            )
+        }
+    }.getOrDefault(PixelCopy.ERROR_UNKNOWN)
     if (result == PixelCopy.SUCCESS) return bitmap
     Log.w(TAG, "still copy failed ($result), reading the view instead")
     bitmap.recycle()
@@ -1199,23 +1056,15 @@ internal fun AndroidCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) = key
         captureStill = spec.captureStill,
         onStillCaptured = spec.onStillCaptured,
         onResumed = spec.onResumed,
-        keepsStill = spec.keepsStill,
-        underCover = spec.underCover,
-        mayShow = spec.mayShow,
     )
 }
 
 /**
- * What a canvas video is asked for at the most. A clip that only comes larger is played as it is.
- *
- * Every frame of one is a frame of the whole player drawn again, with the glass that is over it: the Android TV app asks
- * for fewer still.
+ * A ceiling on the frame rate canvas videos are decoded at, or null for none.
+ * Left unset on the phone; the Android TV app sets it, where a looping 60 fps
+ * clip behind the player costs GPU the television does not have to spare.
  */
 object CanvasPlaybackLimits {
     @Volatile
-    var maxFrameRate: Int = 30
-
-    internal const val MAX_WIDTH = 1080
-    internal const val MAX_HEIGHT = 1920
-    internal const val MAX_BITRATE = 8_000_000
+    var maxFrameRate: Int? = null
 }

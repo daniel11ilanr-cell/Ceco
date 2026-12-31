@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
@@ -367,6 +368,8 @@ fun SongRow(
     originIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     /** What kind of result this is ("Song"), put before the artist on lists that mix kinds, as search does. */
     typeLabel: String? = null,
+    /** Album and playlist pages: no duration, and horizontal ••• at the end of the row. */
+    collectionStyle: Boolean = false,
 ) {
     // While a selection is being made the row is a tick box: a tap picks it,
     // and the hold, the swipe and the ⋮ wait until the selection is closed.
@@ -698,7 +701,7 @@ private fun SongRowContent(
                 color = subtitleColor,
             )
         } else {
-            song.durationText?.let {
+            song.durationText?.takeUnless { collectionStyle }?.let {
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = it,
@@ -721,7 +724,7 @@ private fun SongRowContent(
                 modifier = Modifier.size(22.dp),
             )
         } else if (onMore != null && !matching && !unavailable) {
-            RowMoreButton(onClick = onMore, tint = subtitleColor)
+            RowMoreButton(onClick = onMore, tint = subtitleColor, horizontal = collectionStyle)
         }
     }
 }
@@ -738,6 +741,7 @@ fun RowMoreButton(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     iconSize: Dp = 20.dp,
+    horizontal: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -749,7 +753,7 @@ fun RowMoreButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            Icons.Rounded.MoreVert,
+            if (horizontal) Icons.Rounded.MoreHoriz else Icons.Rounded.MoreVert,
             contentDescription = stringResource(Res.string.more),
             tint = tint,
             modifier = Modifier.size(iconSize),

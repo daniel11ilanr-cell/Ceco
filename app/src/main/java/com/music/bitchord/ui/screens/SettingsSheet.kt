@@ -246,7 +246,6 @@ import com.music.bitchord.ui.player.description
 import com.music.bitchord.ui.player.label
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.data.settings.BackdropMotion
-import com.music.bitchord.data.settings.CoverMode
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.stats.Backup
 import com.music.bitchord.playback.AudioCache
@@ -348,8 +347,7 @@ fun SettingsScreen(
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val showDjTab by AppSettings.showDjTab.collectAsStateWithLifecycle()
     val showLibraryStats by AppSettings.showLibraryStats.collectAsStateWithLifecycle()
-    val solidMaterial by AppSettings.solidMaterial.collectAsStateWithLifecycle()
-    val solidTransparency by AppSettings.solidTransparency.collectAsStateWithLifecycle()
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
     val signatureApiEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
@@ -1796,16 +1794,6 @@ fun SettingsScreen(
 
         if (shows(SettingsCategory.APPEARANCE)) SearchableSettingsGroup(
             search,
-            header = stringResource(R.string.device_preset),
-            dividerStart = ROW_INSET,
-        ) {
-            row(stringResource(R.string.device_preset), "preset", "performance", "lag", "slow", "smooth", "battery", "level", "animation") {
-                DevicePresetSlider()
-            }
-        }
-
-        if (shows(SettingsCategory.APPEARANCE)) SearchableSettingsGroup(
-            search,
             header = stringResource(R.string.glass_material),
             // Only why there is no choosing, where there isn't.
             footer = if (liquidGlassSupported) null else stringResource(R.string.liquid_glass_unavailable),
@@ -1813,30 +1801,36 @@ fun SettingsScreen(
         ) {
             val materialTitle = stringResource(R.string.glass_material)
             row(materialTitle, "glass", "solid", "blur", "material", "liquid") {
-                MaterialRow()
+                SegmentedControl(
+                    options = listOf(stringResource(R.string.glass_material_glass), stringResource(R.string.glass_material_solid)),
+                    // Solid is what "reduce dynamic blur" was: every surface filled instead of sampled.
+                    selectedIndex = if (reduceDynamicBlur || !liquidGlassSupported) 1 else 0,
+                    onSelect = { AppSettings.setReduceDynamicBlur(it == 1) },
+                    enabled = liquidGlassSupported,
+                    modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 14.dp),
+                )
             }
-            val configTitle = stringResource(R.string.material_settings)
-            row(configTitle, "glass", "solid", "material") {
-                SettingsRow(title = configTitle, onClick = { onOpenSection(SettingsCategory.MATERIAL) }, trailing = { Chevron() })
+            // There is only something to configure while the material is glass.
+            if (!reduceDynamicBlur && liquidGlassSupported) {
+                val configTitle = stringResource(R.string.material_settings)
+                row(configTitle, "glass", "material") {
+                    SettingsRow(title = configTitle, onClick = { onOpenSection(SettingsCategory.MATERIAL) }, trailing = { Chevron() })
+                }
             }
         }
 
-        if (shows(SettingsCategory.MATERIAL)) SearchableSettingsGroup(
+        if (shows(SettingsCategory.MATERIAL) && !reduceDynamicBlur && liquidGlassSupported) SearchableSettingsGroup(
             search,
             header = stringResource(R.string.glass_material),
             dividerStart = ROW_INSET,
         ) {
-            if (liquidGlassSupported && !solidMaterial) {
-                row(stringResource(R.string.glass_style), "glass", "liquid", "dynamic", "uniform", "classic", "old", "legacy") {
-                    GlassStyleRow()
-                }
-                row(stringResource(R.string.light_glass), "glass", "light", "performance", "battery", "lag") { LightGlassRow() }
+            val glassStyleTitle = stringResource(R.string.glass_style)
+            row(glassStyleTitle, "glass", "liquid", "dynamic", "uniform", "classic", "old", "legacy") {
+                GlassStyleRow()
             }
-            if (liquidGlassSupported && solidMaterial) {
-                row(stringResource(R.string.solid_transparency), "solid", "transparent", "translucent", "blur", "opaque") { SolidTransparencyRow() }
-            }
-            if (liquidGlassSupported && (!solidMaterial || solidTransparency)) {
-                row(stringResource(R.string.cover_opacity), "glass", "solid", "opacity", "transparency", "tint") { GlassOpacityRow() }
+            val glassOpacityTitle = stringResource(R.string.glass_opacity)
+            row(glassOpacityTitle, "glass", "opacity", "transparency", "tint") {
+                GlassOpacityRow()
             }
             val glassAccentTitle = stringResource(R.string.glass_accent_tint)
             row(glassAccentTitle, "glass", "accent", "color", "tint") {
@@ -1913,13 +1907,13 @@ fun SettingsScreen(
                                 stringResource(R.string.edit_player),
                                 color = Color.White,
                                 style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                maxLines = 1,
                             )
                             Text(
                                 stringResource(R.string.edit_player_subtitle),
                                 color = Color.White.copy(alpha = 0.6f),
                                 style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                maxLines = 1,
                             )
                         }
                         Spacer(Modifier.width(10.dp))
@@ -1957,7 +1951,7 @@ fun SettingsScreen(
                 }
             editorRow(stringResource(R.string.player_theme), PlayerEditorZone.BACKGROUND, null, "background", "player", "mesh", "gradient", "legacy", "simple", "blur")
             editorRow(stringResource(R.string.backdrop_motion), PlayerEditorZone.BACKGROUND, null, "background", "player", "motion", "animated", "reactive", "static", "music")
-            editorRow(stringResource(R.string.cover_mode), PlayerEditorZone.COVER, null, "artwork", "player", "full screen", "card", "automatic")
+            editorRow(stringResource(R.string.full_screen_cover_art), PlayerEditorZone.COVER, null, "artwork", "player")
             editorRow(stringResource(R.string.animated_cover_art), PlayerEditorZone.COVER, null, "canvas", "motion", "apple", "tidal")
             editorRow(stringResource(R.string.background_video), PlayerEditorZone.BACKGROUND, null, "canvas", "video", "spotify", "background")
             editorRow(stringResource(R.string.animated_cover_cellular), null, PlayerEditorOption.CELLULAR, "canvas", "cellular")
@@ -2495,20 +2489,7 @@ fun SettingsScreen(
 
         // The version line is the page's colophon, not a setting: it belongs to
         // the whole list, so it goes when the list is narrowed to a few rows.
-        if (section == null && searchQuery.isBlank()) {
-            if (com.music.bitchord.data.feedback.FeedbackClient.configured) {
-                SettingsGroup {
-                    SettingsRow(
-                        icon = com.music.bitchord.ui.icons.SfIcons.Bug,
-                        title = stringResource(R.string.feedback_title),
-                        subtitle = stringResource(R.string.feedback_settings_subtitle),
-                        onClick = { com.music.bitchord.ui.feedback.FeedbackUi.open = true },
-                    )
-                }
-            }
-            SettingsCredits(version)
-            com.music.bitchord.ui.feedback.DiscordBanner()
-        }
+        if (section == null && searchQuery.isBlank()) SettingsCredits(version)
     }
 
     if (pickingLyricsExtras) {
@@ -2845,15 +2826,6 @@ internal fun PlayerTheme.localizedLabel(): String = stringResource(
         PlayerTheme.DEFAULT -> R.string.player_theme_default
         PlayerTheme.LEGACY -> R.string.player_theme_legacy
         PlayerTheme.SIMPLE -> R.string.player_theme_simple
-    },
-)
-
-@Composable
-internal fun CoverMode.localizedLabel(): String = stringResource(
-    when (this) {
-        CoverMode.AUTO -> R.string.cover_mode_auto
-        CoverMode.CARD -> R.string.cover_mode_card
-        CoverMode.FULL -> R.string.cover_mode_full
     },
 )
 
@@ -3250,7 +3222,7 @@ internal fun SettingsPageTitle(text: String) {
     com.music.bitchord.ui.components.LargePageTitle(com.music.bitchord.ui.components.rememberPageTitle(text))
 }
 
-/** Which of the glasses, with what is seen of the one that is set. Side by side: none is another's improvement. */
+/** Which of the two glasses, with what is seen of the one that is set. Two, side by side: neither is the other's improvement. */
 @Composable
 internal fun GlassStyleRow() {
     val style by AppSettings.glassStyle.collectAsStateWithLifecycle()
@@ -3274,34 +3246,6 @@ internal fun GlassStyleRow() {
             modifier = Modifier.padding(top = 10.dp),
         )
     }
-}
-
-/** Glass or solid. Solid is what "reduce dynamic blur" was: every surface filled instead of sampled. */
-@Composable
-internal fun MaterialRow() {
-    val solid by AppSettings.solidMaterial.collectAsStateWithLifecycle()
-    val glass = isGlassSupported()
-    SegmentedControl(
-        options = listOf(stringResource(R.string.glass_material_glass), stringResource(R.string.glass_material_solid)),
-        selectedIndex = if (solid || !glass) 1 else 0,
-        onSelect = { AppSettings.setSolidMaterial(it == 1) },
-        enabled = glass,
-        modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 14.dp),
-    )
-}
-
-/** Either glass, worked out the short way. */
-@Composable
-internal fun LightGlassRow() {
-    val light by AppSettings.lightGlass.collectAsStateWithLifecycle()
-    SwitchRow(stringResource(R.string.light_glass), stringResource(R.string.light_glass_about), light, AppSettings::setLightGlass)
-}
-
-/** Whether what is behind the solid material shows through it. It is always blurred: there is no other see-through. */
-@Composable
-internal fun SolidTransparencyRow() {
-    val on by AppSettings.solidTransparency.collectAsStateWithLifecycle()
-    SwitchRow(stringResource(R.string.solid_transparency), stringResource(R.string.solid_transparency_about), on, AppSettings::setSolidTransparency)
 }
 
 /** What each glass is called, and what is seen of it. */
@@ -3329,7 +3273,7 @@ internal fun GlassAccentRow() {
 internal fun GlassOpacityRow() {
     val opacity by AppSettings.glassOpacity.collectAsStateWithLifecycle()
     SliderRow(
-        title = stringResource(R.string.cover_opacity),
+        title = stringResource(R.string.glass_opacity),
         // Shown as 0-100%: the stored value runs to 1.5 times the designed opacity, and 100% is that top.
         value = "${(opacity / 1.5f * 100).roundToInt()}%",
         sliderValue = opacity / 1.5f,
@@ -3421,15 +3365,13 @@ internal fun SettingsRow(
     enabled: Boolean = true,
     iconPainter: Painter? = null,
     iconContent: (@Composable () -> Unit)? = null,
-    titleColor: Color = MaterialTheme.colorScheme.onBackground,
-    valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null && enabled) Modifier.menuAnchor(stays = true).clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null && enabled) Modifier.menuAnchor().clickable(onClick = onClick) else Modifier)
             .alpha(if (enabled) 1f else 0.45f)
             .heightIn(min = 52.dp)
             .padding(horizontal = ROW_INSET, vertical = 12.dp),
@@ -3458,7 +3400,7 @@ internal fun SettingsRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = titleColor,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -3486,8 +3428,8 @@ internal fun SettingsRow(
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = valueColor,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
                 Spacer(Modifier.width(4.dp))
             }
@@ -3638,7 +3580,7 @@ internal fun DestructiveRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .menuAnchor(stays = true)
+            .menuAnchor()
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 15.dp),
         contentAlignment = Alignment.Center,

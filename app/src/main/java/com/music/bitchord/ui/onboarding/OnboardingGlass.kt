@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.onboarding
 
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -170,7 +169,7 @@ internal fun SetupBar(
                                 label,
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                maxLines = 1,
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
                                     .layout { measurable, constraints ->

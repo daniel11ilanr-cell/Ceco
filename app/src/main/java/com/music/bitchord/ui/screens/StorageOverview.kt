@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.screens
 
-import androidx.compose.ui.text.style.TextOverflow
 import android.content.Context
 import android.os.Environment
 import android.os.StatFs
@@ -123,7 +122,7 @@ internal fun StorageOverview(usage: StorageUsage?) {
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
                 )
                 if (usage != null) {
                     Text(
@@ -209,7 +208,7 @@ private fun LegendRow(color: Color, label: String, bytes: Long?) {
             color = MaterialTheme.colorScheme.onBackground,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
         )
         if (bytes != null) {
             Text(

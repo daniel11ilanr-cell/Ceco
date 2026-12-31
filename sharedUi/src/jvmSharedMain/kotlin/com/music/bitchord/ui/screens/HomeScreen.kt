@@ -622,6 +622,7 @@ internal fun SectionHeader(
     /** When set, the title itself is the way in to something bigger — the Spotify row's to the Spotify page — and says so with a chevron. */
     onTitleClick: (() -> Unit)? = null,
 ) {
+    val titleClick = onTitleClick ?: onShowAll
     val displayTitle = localizeShelfTitle(title)
     val displaySubtitle = localizeShelfSubtitle(subtitle)
     Row(
@@ -633,7 +634,7 @@ internal fun SectionHeader(
         Column(Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = if (onTitleClick != null) Modifier.clickable(onClick = onTitleClick) else Modifier,
+                modifier = if (titleClick != null) Modifier.clickable(onClick = titleClick) else Modifier,
             ) {
                 Text(
                     text = displayTitle,
@@ -643,12 +644,12 @@ internal fun SectionHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (onTitleClick != null) {
+                if (titleClick != null) {
                     Icon(
                         imageVector = BitChordIcons.ChevronRight,
-                        contentDescription = null,
+                        contentDescription = if (onShowAll != null) stringResource(Res.string.show_all) else null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp).size(18.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             }
@@ -661,16 +662,6 @@ internal fun SectionHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        if (onShowAll != null) {
-            Text(
-                text = stringResource(Res.string.show_all),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clickable(onClick = onShowAll)
-                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
-            )
         }
     }
 }
@@ -1313,7 +1304,6 @@ private fun DjSection(onClick: () -> Unit, motion: Boolean = true, scrolling: Bo
                     modifier = Modifier.align(Alignment.TopCenter).offset(y = (-34).dp).size(210.dp),
                     running = drawing,
                     talking = true,
-                    yields = true,
                 )
             }
             // A little shade at the foot, so the line and the button read on any colour of the mesh.

@@ -1009,7 +1009,7 @@ private fun OutputButton(onOutput: () -> Unit) {
     // another Auden device, a browser — is drawn as itself.
     val glyph = rememberOutputGlyph()
     BottomGlyph(
-        icon = glyph?.icon ?: BitChordIcons.AudioOutput,
+        icon = glyph?.icon ?: BitChordIcons.AirPlay,
         iconSize = glyph?.let { it.size * (BOTTOM_ICON_SIZE / PILL_OUTPUT_SIZE) } ?: BOTTOM_ICON_SIZE,
         contentDescription = stringResource(Res.string.audio_output),
         onClick = onOutput,

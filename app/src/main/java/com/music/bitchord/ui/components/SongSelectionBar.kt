@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.components
 
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
@@ -171,7 +170,7 @@ fun SongSelectionBar(
             },
             style = MaterialTheme.typography.titleSmall,
             color = foreground,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
             modifier = Modifier.weight(1f),
         )
         // Only where the list said what "all" is — the search's mixed results don't.
