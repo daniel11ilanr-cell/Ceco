@@ -462,22 +462,6 @@ private const val STILL_DISSOLVE_END = 0.05f
 /** How far a collapse may run with the clip still whole, waiting for the frame that stands in for it. */
 private const val AWAIT_STILL_SHARE = 0.15f
 
-/** An animated cover's frame, and where in its clip it was taken. */
-@Immutable
-internal class CanvasStill(val url: String, val image: ImageBitmap, val positionMs: Long)
-
-/**
- * The animated cover's frame from where it last held still for the player
- * moving, kept outside the player so it outlives the player closing. One at a
- * time: it is only ever wanted for the clip that is on screen.
- */
-internal object CanvasStills {
-    var current by mutableStateOf<CanvasStill?>(null)
-
-    /** Whether [current] is still the clip's frame, rather than one it has played on from. */
-    var fresh by mutableStateOf(false)
-}
-
 /** What the ⋯ over the lyrics may part into, names and all. */
 private val LYRICS_MORE_ROOM = androidx.compose.ui.unit.DpSize(250.dp, 112.dp)
 
@@ -2308,18 +2292,18 @@ fun NowPlayingScreen(
     // is the still too.
     val stillClip = canvas?.takeIf { !clipFullscreen }
     val stillUrl = stillClip?.url
-    fun still(): CanvasStill? = CanvasStills.current?.takeIf { it.url == stillUrl }
+    fun still(): CanvasStill? = CanvasStills.of(stillUrl)
     // The moves the still is for. Not the drawers and popups, under which the
     // clip pauses but nothing moves.
     val stillMoving = collapseStarted || dockMoving || lyricsOpen || queueOpen || queueDragging
     // Whether the still is on screen in the clip's place: while it moves, and
     // until the clip has painted the same frame again.
-    fun stillTakesOver(): Boolean = still() != null && CanvasStills.fresh &&
+    fun stillTakesOver(): Boolean = still() != null && CanvasStills.fresh(stillUrl) &&
         (collapseStarted || dockMoving || lyricsOpen || queueOpen || queueDragging || !canvasRendered)
     // The few frames a collapse runs before its still arrives: the clip stays whole for them. Fading already, it let
     // through the cover under it, or the still of the last time, which is another moment of the clip.
     fun awaitingStill(): Boolean = stillMoving && canvasRendered && !clipFullscreen &&
-        p() < AWAIT_STILL_SHARE && !(still() != null && CanvasStills.fresh)
+        p() < AWAIT_STILL_SHARE && !(still() != null && CanvasStills.fresh(stillUrl))
     // A portrait still is the clip's whole picture, not the banner's square:
     // top-aligned across the player's width, as the clip is contained, and as
     // tall. Read off the still, which is there before a reopened clip knows
@@ -2341,13 +2325,12 @@ fun NowPlayingScreen(
     val onStillCaptured: (ImageBitmap?, Long) -> Unit = { image, position ->
         val url = stillClip?.url
         if (image != null && url != null) {
-            CanvasStills.current = CanvasStill(url, image, position)
-            CanvasStills.fresh = true
+            CanvasStills.keep(CanvasStill(url, image, position))
         } else {
-            CanvasStills.current = null
+            Unit
         }
     }
-    val onClipResumed: () -> Unit = { CanvasStills.fresh = false }
+    val onClipResumed: () -> Unit = { CanvasStills.playedOn() }
     if (dock != null) {
         val clipShown by rememberUpdatedState(stillClip != null)
         val clipUrl by rememberUpdatedState(stillUrl)
@@ -2355,7 +2338,7 @@ fun NowPlayingScreen(
         DisposableEffect(dock) {
             dock.flightReady = {
                 !clipShown || !clipRendered.value ||
-                    (CanvasStills.fresh && CanvasStills.current?.url == clipUrl)
+                    (CanvasStills.fresh(clipUrl))
             }
             onDispose { dock.flightReady = { true } }
         }

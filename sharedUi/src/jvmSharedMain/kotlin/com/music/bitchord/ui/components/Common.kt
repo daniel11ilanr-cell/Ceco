@@ -400,6 +400,7 @@ fun SongRow(
             hideFormat = hideFormat,
             originIcon = originIcon,
             typeLabel = typeLabel,
+        collectionStyle = collectionStyle,
         )
     }
 }
@@ -555,6 +556,7 @@ private fun SongRowContent(
     originIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     /** What kind of result this is ("Song"), put before the artist on lists that mix kinds, as search does. */
     typeLabel: String? = null,
+    collectionStyle: Boolean = false,
 ) {
     val titleColor by animateColorAsState(
         targetValue = if (isCurrent && !searchPlayingStyle) activeTint else MaterialTheme.colorScheme.onBackground,
