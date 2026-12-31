@@ -4433,9 +4433,9 @@ fun NowPlayingScreen(
                                             ),
                                             color = Color.White,
                                             enabled = scrolling && live,
-                                            // Before the title, in the artist line's
+                                            // After the title, in the artist line's
                                             // colour.
-                                            leading = if (rowSong.isExplicit == true) {
+                                            trailing = if (rowSong.isExplicit == true) {
                                                 { ExplicitBadge(color = artistColor) }
                                             } else {
                                                 null
