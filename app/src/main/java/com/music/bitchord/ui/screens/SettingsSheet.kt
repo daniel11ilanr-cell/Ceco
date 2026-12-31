@@ -226,7 +226,6 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.performance.resolvePerformanceRefreshRate
 import com.music.bitchord.ui.performance.supportedPerformanceRefreshRates
 import com.music.bitchord.data.model.Account
-import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.listentogether.ListenTogether
@@ -325,7 +324,7 @@ fun SettingsScreen(
     val cellularQuality by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
     val crossfade by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
-    val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+    val smartFade by com.music.bitchord.playback.SharedMix.shownOn.collectAsStateWithLifecycle()
     val hapticFeedback by AppSettings.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
@@ -399,8 +398,6 @@ fun SettingsScreen(
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
-    val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
-    val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
     val highPerformanceMode by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
     val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
     val currentDisplay = LocalView.current.display
@@ -476,19 +473,6 @@ fun SettingsScreen(
     ) {
         showPerformanceConfirmation = true
     }
-    val localMusicFolderPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree(),
-    ) { folder ->
-        if (folder == null) return@rememberLauncherForActivityResult
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(
-                folder,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-        }
-        AppSettings.setLocalMusicFolderUri(folder.toString())
-    }
-
     /**
      * Both halves go through the system document picker rather than a path of
      * this app's own choosing. That is what puts the file somewhere the user can
@@ -569,6 +553,13 @@ fun SettingsScreen(
         MaterialSettingsPage(currentSong, contentPadding, modifier)
         return
     }
+    // Lists that can be thousands of files long, which the column below could not hold.
+    if (section == SettingsCategory.LOCAL_MUSIC || section == SettingsCategory.LOCAL_MUSIC_FOLDERS ||
+        section == SettingsCategory.LOCAL_MUSIC_LEFT_OUT
+    ) {
+        LocalMusicPage(section, contentPadding, onOpenSection, modifier)
+        return
+    }
 
     Column(
         modifier = modifier
@@ -576,7 +567,7 @@ fun SettingsScreen(
             .verticalScroll(scrollState)
             .padding(contentPadding),
     ) {
-        SettingsPageTitle(stringResource(section?.title ?: R.string.settings))
+        SettingsPageTitle(section?.let { settingsPageTitle(it) } ?: stringResource(R.string.settings))
         // The two pages that used to be most of Appearance, a tap away at the top of it.
         if (section == SettingsCategory.DOWNLOADS) {
             val storageUsage by androidx.compose.runtime.produceState<StorageUsage?>(
@@ -1389,7 +1380,7 @@ fun SettingsScreen(
 
         if (shows(SettingsCategory.DJ)) SearchableSettingsGroup(
             search,
-            header = stringResource(R.string.profile_internet),
+            header = stringResource(R.string.profile_looks_up),
             dividerStart = ROW_INSET,
         ) {
             val phrasesTitle = stringResource(R.string.profile_dj)
@@ -2223,49 +2214,17 @@ fun SettingsScreen(
             }
         }
 
-        if (shows(SettingsCategory.DOWNLOADS)) SearchableSettingsGroup(
+        // A row of the main list, so here only for the search, which hides that list.
+        if (shows(SettingsCategory.LOCAL_MUSIC)) SearchableSettingsGroup(
             search,
-            header = stringResource(R.string.settings_block_local_folders),
             dividerStart = ROW_INSET,
         ) {
-            val localMusicFolderTitle = stringResource(R.string.local_music_folder)
-            row(localMusicFolderTitle, "folder", "offline", "files") {
+            val localMusicTitle = stringResource(R.string.local_music_device)
+            row(localMusicTitle, *localMusicSearchWords()) {
                 SettingsRow(
-                    title = localMusicFolderTitle,
-                    subtitle = LocalMediaRepository.selectedFolderLabel(localMusicFolderUri)
-                        ?: stringResource(R.string.local_music_folder_hint),
-                    onClick = { localMusicFolderPicker.launch(null) },
-                )
-            }
-            if (localMusicFolderUri.isNotBlank()) {
-                val useAllAudioFoldersTitle = stringResource(R.string.use_all_audio_folders)
-                row(useAllAudioFoldersTitle, "folder") {
-                    SettingsRow(
-                        title = useAllAudioFoldersTitle,
-                        subtitle = stringResource(R.string.use_all_audio_folders_subtitle),
-                        onClick = { AppSettings.setLocalMusicFolderUri("") },
-                    )
-                }
-            }
-        }
-
-        if (shows(SettingsCategory.DOWNLOADS)) SearchableSettingsGroup(
-            search,
-            header = stringResource(R.string.settings_block_local_filters),
-            dividerStart = ROW_INSET,
-        ) {
-            val filterNonMusicAudioTitle = stringResource(R.string.filter_non_music_audio)
-            row(filterNonMusicAudioTitle, "podcast", "recording") {
-                SettingsRow(
-                    title = filterNonMusicAudioTitle,
-                    subtitle = stringResource(R.string.filter_non_music_audio_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = filterNonMusicAudio,
-                            onCheckedChange = AppSettings::setFilterNonMusicAudio,
-                        )
-                    },
-                    onClick = { AppSettings.setFilterNonMusicAudio(!filterNonMusicAudio) },
+                    title = localMusicTitle,
+                    subtitle = stringResource(R.string.local_music_device_about),
+                    onClick = { onOpenSection(SettingsCategory.LOCAL_MUSIC) },
                 )
             }
         }
@@ -2398,7 +2357,7 @@ fun SettingsScreen(
         }
 
 
-        if (shows(SettingsCategory.PROFILE)) ProfileSettingsGroups(search)
+        if (shows(SettingsCategory.PROFILE)) ProfileSettingsGroups(search, onLocalMusic = { onOpenSection(SettingsCategory.LOCAL_MUSIC) })
 
         // Read after every group above has had its turn at the query, which is
         // what makes this an accurate "nothing here" rather than a guess.
@@ -3338,6 +3297,7 @@ internal fun SettingsRow(
     valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    titleMaxLines: Int = 1,
 ) {
     Row(
         modifier = Modifier
@@ -3372,7 +3332,7 @@ internal fun SettingsRow(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
                     color = titleColor,
-                    maxLines = 1,
+                    maxLines = titleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (badge != null) {
@@ -3643,8 +3603,13 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     HOME(R.string.home_section),
     DOWNLOADS(R.string.downloads),
 
-    /** The active profile's own page, opened from the selector at the top of the main page, not from the list. */
-    PROFILE(R.string.profile_setup),
+    /** The active mode's own page, opened from the selector at the top of the main page, not from the list. */
+    PROFILE(R.string.profile_streaming_mode),
+
+    /** "Local music" and its two lists. */
+    LOCAL_MUSIC(R.string.local_music_device),
+    LOCAL_MUSIC_FOLDERS(R.string.local_music_found),
+    LOCAL_MUSIC_LEFT_OUT(R.string.local_music_left_out),
     YOUR_DATA(R.string.your_data),
     MISCELLANEOUS(R.string.settings_general),
     ;
@@ -3664,6 +3629,8 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             HOME -> Icons.Rounded.Home
             DOWNLOADS -> com.music.bitchord.ui.icons.SfIcons.DownloadFill
             PROFILE -> Icons.Rounded.Settings
+            LOCAL_MUSIC -> com.music.bitchord.ui.icons.SfIcons.FolderFill
+            LOCAL_MUSIC_FOLDERS, LOCAL_MUSIC_LEFT_OUT -> com.music.bitchord.ui.icons.SfIcons.Folder
             YOUR_DATA -> Icons.Rounded.Inventory2
             MISCELLANEOUS -> Icons.Rounded.Settings
         }
@@ -3671,7 +3638,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     companion object {
         /** The main page's card: every page, in one block. */
         val mainGroups: List<List<SettingsCategory>> = listOf(
-            listOf(PLAYBACK, AUDIO_QUALITY, DJ, APPEARANCE, HOME, DOWNLOADS, YOUR_DATA, MISCELLANEOUS),
+            listOf(PLAYBACK, AUDIO_QUALITY, DJ, APPEARANCE, HOME, DOWNLOADS, LOCAL_MUSIC, YOUR_DATA, MISCELLANEOUS),
         )
 
     }
