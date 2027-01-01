@@ -212,7 +212,6 @@
     <string name="reduce_animation_subtitle">מקפיא את הגרדיאנט של הנגן הראשי במקום לתת לו לנוע</string>
     <string name="disable_blend_effects">השבתת אפקטי מיזוג</string>
     <string name="disable_blend_effects_subtitle">מציג את סמלי הנגן, הטקסט והתפריטים הכהים בלבן רגיל במקום לצבוע אותם בצבעי העטיפה</string>
-    <string name="full_screen_cover_art">עטיפת אלבום במסך מלא</string>
     <string name="animated_cover_art">עטיפת אלבום מונפשת</string>
     <string name="synced_lyrics">מילות שיר מסונכרנות</string>
     <string name="synced_lyrics_subtitle">מדגיש את המילים בנגן בזמן שהן מושרות</string>
@@ -243,7 +242,6 @@
     <string name="system">מערכת</string>
     <string name="light">בהיר</string>
     <string name="dark">כהה</string>
-    <string name="full_screen_cover_art_subtitle">מותח את העטיפה עד לקצוות הנגן במקום עטיפה מרובעת</string>
     <string name="full_screen_detail_cover">עטיפת אלבום/פלייליסט במסך מלא</string>
     <string name="full_screen_detail_cover_subtitle">מותח את עטיפות האלבומים והפלייליסטים עד לקצוות העמוד במקום עטיפה ממוסגרת</string>
     <string name="animated_cover_art_subtitle">מנגן את סרטון הלופ שמגיע עם חלק מההוצאות במקום עטיפה סטטית</string>
@@ -2091,7 +2089,6 @@
     <string name="welcome_body_4">בחרו צבע הדגשה ו-Auden תאמץ אותו: במתגים, בבאנרים ובנגן. וגם הנפשת פתיחה חדשה.</string>
     <string name="welcome_next">המשך</string>
     <string name="welcome_start">מתחילים להאזין</string>
-    <string name="glass_opacity">אטימות הזכוכית</string>
     <string name="glass_material">חומר</string>
     <string name="glass_material_glass">זכוכית</string>
     <string name="glass_material_solid">אחיד</string>
@@ -2869,7 +2866,10 @@
     <string name="element_status_bar_desc">שעון וסוללה למעלה</string>
     <string name="element_mini_lyrics_desc">שורת מילים אחת מעל פס ההתקדמות</string>
     <string name="element_volume_desc">מחוון עוצמת הקול</string>
-    <string name="element_cover_full_desc">העטיפה עד הקצוות</string>
+    <string name="cover_mode">תצוגת העטיפה</string>
+    <string name="cover_mode_auto">אוטומטי</string>
+    <string name="cover_mode_card">כרטיס</string>
+    <string name="cover_mode_full">מסך מלא</string>
     <string name="element_cover_animated_desc">סרטון לולאה של העטיפה</string>
     <string name="element_cover_square_desc">סרטונים כריבועים</string>
     <string name="element_bg_video_desc">סרטון לולאה מאחורי הנגן</string>
@@ -2900,6 +2900,19 @@
     <string name="glass_style_liquid_about">משתנה לפי הגודל: שקוף וכמעט ללא טשטוש בסרגלים, עמוק בחלוניות.</string>
     <string name="glass_style_prism">אחיד</string>
     <string name="glass_style_prism_about">אותה שכבה חלבית בכל גודל, עם נגיעות צבע בקצוות הסרגלים.</string>
+    <string name="light_glass">זכוכית קלה</string>
+    <string name="light_glass_about">אותה זכוכית, הרבה פחות תובענית לטלפון.</string>
+    <string name="solid_transparency">שקיפות</string>
+    <string name="solid_transparency_about">מה שמאחור נראה מבעד, מטושטש.</string>
+    <string name="device_preset_level">רמה %1$d</string>
+    <string name="preset_animations">אנימציות</string>
+    <string name="preset_lyrics_blur">טשטוש מילים</string>
+    <string name="device_preset">הגדרה לפי מכשיר</string>
+    <string name="device_preset_high">מתקדם</string>
+    <string name="device_preset_mid">בינוני</string>
+    <string name="device_preset_low">בסיסי</string>
+    <string name="device_preset_recommended">מומלץ לטלפון הזה.</string>
+    <string name="device_preset_custom">יש לך שילוב הגדרות משלך.</string>
     <string name="lyrics_own">המילים שלך</string>
     <string name="lyrics_own_add">הוספת מילים משלך</string>
     <string name="lyrics_own_formats">טקסט, LRC, TTML, SRT ועוד</string>

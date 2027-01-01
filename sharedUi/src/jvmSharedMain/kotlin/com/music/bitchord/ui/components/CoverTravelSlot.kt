@@ -355,13 +355,14 @@ private fun DrawScope.carryCard(id: String, pose: Pose, amount: Float, motion: C
     carry(CoverTravel.cardChrome, 1f - smoothstep(motion.time() / if (motion.compacting) 0.5f else 0.3f), 0f)
 }
 
-/** The page at the end of its travel: in place, or where the back gesture has dragged it. */
-private fun restScale(drag: Float): Float = 1f - 0.07f * drag
+/** How far a page has moved with the finger of a back gesture [share] of its width in: with it, the way it went ([side]). */
+fun draggedX(width: Float, share: Float, side: Int): Float = width * share * side
 
-private fun restOffset(size: Size, drag: Float): Offset {
-    val scale = restScale(drag)
-    return Offset(size.width * drag, size.height / 2f * (1f - scale))
-}
+/** The corners of that page: round almost as soon as it leaves its place. */
+fun Density.draggedCorner(share: Float): Float = 32.dp.toPx() * min(1f, share * 4f)
+
+/** The page at the end of its travel: in place, or where the back gesture has dragged it. */
+private fun restOffset(size: Size, drag: Float): Offset = Offset(draggedX(size.width, drag, CoverTravel.dragSide), 0f)
 
 private fun Rect.onPage(scale: Float, offset: Offset): Rect =
     Rect(offset.x + left * scale, offset.y + top * scale, offset.x + right * scale, offset.y + bottom * scale)
@@ -380,17 +381,16 @@ private fun coverPiece(sleeve: Rect?, spot: CardSpot, pageWidth: Float): Rect {
 
 private fun Density.pose(id: String, size: Size, e: Float, time: Float, opening: Boolean): Pose {
     val drag = CoverTravel.drag
-    val rest = restScale(drag)
     val offset = restOffset(size, drag)
-    val restCorner = 32.dp.toPx() * min(1f, drag * 4f)
+    val restCorner = draggedCorner(drag)
     val page = Rect(0f, 0f, size.width, size.height)
     val spot = CoverTravel.cardFor(id)
     if (spot == null) {
-        val scale = rest * mix(0.92f, 1f, e)
+        val scale = mix(0.92f, 1f, e)
         return Pose(
             scale = scale,
-            x = offset.x + size.width / 2f * (rest - scale),
-            y = offset.y + size.height / 2f * (rest - scale),
+            x = offset.x + size.width / 2f * (1f - scale),
+            y = offset.y + size.height / 2f * (1f - scale),
             cover = page,
             coverCorner = restCorner / scale,
             corner = restCorner / scale,
@@ -401,7 +401,7 @@ private fun Density.pose(id: String, size: Size, e: Float, time: Float, opening:
     val sleeve = CoverTravel.sleeve(id)
     val cover = coverPiece(sleeve, spot, size.width)
     // It is the cover's way on screen that is drawn; the page's scale and offset follow from it.
-    val place = cover.onPage(rest, offset)
+    val place = cover.onPage(1f, offset)
     val now = lerp(spot.rect, place, e)
     val scale = now.width / cover.width
     // Going back to a tall card, the page closes up around its cover and is the card by the time it gets there.

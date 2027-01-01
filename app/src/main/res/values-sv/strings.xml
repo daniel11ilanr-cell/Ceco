@@ -317,7 +317,6 @@
     <string name="disable_blend_effects">Inaktivera blandningseffekter</string>
     <string name="disable_blend_effects_subtitle">Visar spelarens ikoner, text och mörka menyer i vanlig vit färg i stället för att färga dem efter omslaget</string>
     <string name="liquid_glass_unavailable">Kräver Android 12 eller nyare</string>
-    <string name="full_screen_cover_art">Helskärms-omslag</string>
     <string name="player_theme">Spelartema</string>
     <string name="player_theme_default_subtitle">Omslagets egna färger fortsätter nedanför det</string>
     <string name="player_theme_simple_subtitle">En mjuk oskärpa av omslaget bakom hela spelaren</string>
@@ -360,7 +359,6 @@
     <string name="system">System</string>
     <string name="light">Ljust</string>
     <string name="dark">Mörkt</string>
-    <string name="full_screen_cover_art_subtitle">Drar omslaget till kanterna på spelaren istället för en kvadratisk fodral</string>
     <string name="full_screen_detail_cover">Omslag i helskärm för album/spellistor</string>
     <string name="full_screen_detail_cover_subtitle">Låter album- och spellistomslag gå ut till sidans kanter i stället för ett inramat konvolut</string>
     <string name="animated_cover_art_subtitle">Spelar den loopande video som vissa utgåvor levererar istället för ett stilla omslag</string>
@@ -2035,7 +2033,6 @@
     <string name="welcome_body_4">Välj en accentfärg så bär Auden den: reglage, banderoller, spelaren. Dessutom en ny startanimation.</string>
     <string name="welcome_next">Fortsätt</string>
     <string name="welcome_start">Börja lyssna</string>
-    <string name="glass_opacity">Glasets opacitet</string>
     <string name="glass_material">Material</string>
     <string name="glass_material_glass">Glas</string>
     <string name="glass_material_solid">Solid</string>
@@ -2629,7 +2626,10 @@
     <string name="element_status_bar_desc">Klocka och batteri överst</string>
     <string name="element_mini_lyrics_desc">En textrad över förloppsfältet</string>
     <string name="element_volume_desc">Volymreglaget</string>
-    <string name="element_cover_full_desc">Omslaget når kanterna</string>
+    <string name="cover_mode">Omslagsvy</string>
+    <string name="cover_mode_auto">Automatisk</string>
+    <string name="cover_mode_card">Kort</string>
+    <string name="cover_mode_full">Helskärm</string>
     <string name="element_cover_animated_desc">En videoslinga av omslaget</string>
     <string name="element_cover_square_desc">Videor som kvadrater</string>
     <string name="element_bg_video_desc">En videoslinga bakom spelaren</string>
@@ -2660,6 +2660,19 @@
     <string name="glass_style_liquid_about">Det ändras med storleken: klart och knappt suddigt i fält, djupt i paneler.</string>
     <string name="glass_style_prism">Enhetligt</string>
     <string name="glass_style_prism_about">Samma mjölkiga film i alla storlekar, med inslag av färg vid fältens kanter.</string>
+    <string name="light_glass">Lätt glas</string>
+    <string name="light_glass_about">Samma glas, mycket snällare mot telefonen.</string>
+    <string name="solid_transparency">Genomskinlighet</string>
+    <string name="solid_transparency_about">Det som ligger bakom syns igenom, suddigt.</string>
+    <string name="device_preset_level">Nivå %1$d</string>
+    <string name="preset_animations">Animationer</string>
+    <string name="preset_lyrics_blur">Oskarp låttext</string>
+    <string name="device_preset">Enhetsförval</string>
+    <string name="device_preset_high">Toppmodell</string>
+    <string name="device_preset_mid">Mellanklass</string>
+    <string name="device_preset_low">Instegsmodell</string>
+    <string name="device_preset_recommended">Rekommenderas för den här telefonen.</string>
+    <string name="device_preset_custom">Du har en egen kombination av inställningar.</string>
     <string name="lyrics_own">Din låttext</string>
     <string name="lyrics_own_add">Lägg till en egen låttext</string>
     <string name="lyrics_own_formats">Text, LRC, TTML, SRT med mera</string>

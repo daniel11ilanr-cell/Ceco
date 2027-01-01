@@ -15,6 +15,10 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import com.music.bitchord.ui.components.morphStillSource
+import com.music.bitchord.ui.components.recedingPage
+import com.music.bitchord.ui.navigation.StackPushSpec
+import com.music.bitchord.ui.navigation.draggedOff
 import com.music.bitchord.ui.navigation.PredictivePageBack
 import com.music.bitchord.ui.navigation.PredictiveSlideBack
 import com.music.bitchord.ui.navigation.destinationAfterBack
@@ -421,7 +425,6 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
-import com.music.bitchord.ui.components.MiniPlayerPull
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.layout.onSizeChanged
@@ -903,6 +906,13 @@ private fun BitChordApp(
         )
     }
     playerSheetMotion.windowInfo = LocalWindowInfo.current
+    com.music.bitchord.ui.components.FramePace(com.music.bitchord.ui.components.Rest.SYSTEM) {
+        playerSheetMotion.holding || playerSheetMotion.leaving
+    }
+    DisposableEffect(playerSheetMotion) {
+        com.music.bitchord.ui.player.AmbientMotion.playerMoves = { playerSheetMotion.holding || playerSheetMotion.leaving }
+        onDispose { com.music.bitchord.ui.player.AmbientMotion.playerMoves = { false } }
+    }
     // Whether a portrait player fully up has the page covered. Derived, so the
     // page's draw below hears when that flips rather than on every frame of the
     // sheet's travel: read straight off the fraction, each of those frames
@@ -924,7 +934,6 @@ private fun BitChordApp(
     // dock or the motion directly.
     val reducePlayerMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val activeDock = playerDock.takeIf { !reducePlayerMotion }
-    playerSheetMotion.flingVelocity = with(LocalDensity.current) { PLAYER_PULL_FLING_VELOCITY.toPx() }
     // How the app takes the player down, whatever for: a back press, or a page
     // opened from inside it. Set straight to false, the sheet left in one frame
     // on its window's own exit animation — the old fast drop, with a copy of the
@@ -3661,7 +3670,7 @@ private fun BitChordApp(
         // something that never appeared.
         val replayDrawable = replay.summary?.isEmpty == false
         BackHandler(enabled = replayDrawable && replayStory != null && !showReplayShare) { replayStory = null }
-        // What's new slides in over the account sheet; its back gesture scrubs that slide.
+        // What's new slides in over the account sheet; its back gesture drags it off.
         val whatsNewState = rememberShownState(showWhatsNew)
         PredictiveSlideBack(enabled = showWhatsNew, state = whatsNewState) { showWhatsNew = false }
         BackHandler(enabled = showUpdateDialog && !showWhatsNew) {
@@ -3739,7 +3748,8 @@ private fun BitChordApp(
                 },
                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
                 onSettings = { navigator.push(AppRoute.Settings) },
-                version = "v" + BuildConfig.VERSION_NAME.substringBefore('-'),
+                version = "v" + com.music.bitchord.data.AppVersion.number(BuildConfig.VERSION_NAME),
+                beta = com.music.bitchord.data.AppVersion.beta(BuildConfig.VERSION_NAME),
                 onAbout = { showWhatsNew = true },
                 progress = sheetProgress,
                 backEnabled = !stackedOnSheet,
@@ -3758,9 +3768,19 @@ private fun BitChordApp(
         Row(
             Modifier
                 .fillMaxSize()
-                .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
+                .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background)
+                .morphStillSource(MaterialTheme.colorScheme.background),
         ) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
+                // The page and what is laid over it, standing back while the player is over it. Not the bars under
+                // it: the player lands on them.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .recedingPage(MaterialTheme.colorScheme.background) {
+                            if (reducePlayerMotion || !showNowPlaying) 0f else playerSheetMotion.pageAway()
+                        },
+                ) {
                 // A list's page flies out of the card it is opened from: see [CoverTravel].
                 // What the glass over the page samples is recorded here, around the pages.
                 com.music.bitchord.ui.components.CoverTravelArea(
@@ -3806,8 +3826,7 @@ private fun BitChordApp(
                             (slideInHorizontally(StackPushSpec) { it } togetherWith slideOutHorizontally(StackPushSpec) { -it / 3 })
                                 .apply { targetContentZIndex = com.music.bitchord.ui.navigation.pushZ() }
                         } else if (showAccountSheet && owner != null && target.key == owner && initial.key != owner) {
-                            (slideInHorizontally(StackPushSpec) { -it / 3 } togetherWith slideOutHorizontally(StackPushSpec) { it })
-                                .apply { targetContentZIndex = com.music.bitchord.ui.navigation.backZ() }
+                            com.music.bitchord.ui.navigation.popSlide()
                         } else if (pushedFolder != null && (initial.isPushedFolder(pushedFolder) != target.isPushedFolder(pushedFolder))) {
                             // A device folder opened from its row is a pushed screen: in from the right over the page it
                             // came from, and back out the same way.
@@ -3815,8 +3834,7 @@ private fun BitChordApp(
                                 (slideInHorizontally(StackPushSpec) { it } togetherWith slideOutHorizontally(StackPushSpec) { -it / 3 })
                                     .apply { targetContentZIndex = com.music.bitchord.ui.navigation.pushZ() }
                             } else {
-                                (slideInHorizontally(StackPushSpec) { -it / 3 } togetherWith slideOutHorizontally(StackPushSpec) { it })
-                                    .apply { targetContentZIndex = com.music.bitchord.ui.navigation.backZ() }
+                                com.music.bitchord.ui.navigation.popSlide()
                             }
                         } else if ((initial as? AppDestination.Route)?.entry?.route is AppRoute.PlayerEditor ||
                             (target as? AppDestination.Route)?.entry?.route is AppRoute.PlayerEditor
@@ -3834,8 +3852,7 @@ private fun BitChordApp(
                                 (slideInHorizontally(StackPushSpec) { it } togetherWith slideOutHorizontally(StackPushSpec) { -it / 3 })
                                     .apply { targetContentZIndex = com.music.bitchord.ui.navigation.pushZ() }
                             } else {
-                                (slideInHorizontally(StackPushSpec) { -it / 3 } togetherWith slideOutHorizontally(StackPushSpec) { it })
-                                    .apply { targetContentZIndex = com.music.bitchord.ui.navigation.backZ() }
+                                com.music.bitchord.ui.navigation.popSlide()
                             }
                         } else {
                         val tabSwap = initial is AppDestination.Tab && target is AppDestination.Tab
@@ -3850,15 +3867,14 @@ private fun BitChordApp(
                             val forward = target.index > initial.index
                             (slideInHorizontally(tween(200)) { if (forward) it / 8 else -it / 8 } + fadeIn(tween(200))) togetherWith
                                 (slideOutHorizontally(tween(200)) { if (forward) -it / 8 else it / 8 } + fadeOut(tween(200)))
-                        } else if (tabSwap || libraryShowAllSwap) {
+                        } else if (tabSwap || (libraryShowAllSwap && !com.music.bitchord.ui.navigation.predictiveBackInFlight)) {
                             EnterTransition.None togetherWith ExitTransition.None
                         } else if (planCoverFlight(initial, target).also { move = it } != null) {
                             // The page brings its own motion: see [CoverTravelSlot].
                             coverFlightTransform(move)
                         } else if (com.music.bitchord.ui.navigation.predictiveBackInFlight) {
-                            // A back gesture scrubs this: the page on top slides off over the one under it.
-                            (slideInHorizontally(StackPushSpec) { -it / 3 } togetherWith slideOutHorizontally(StackPushSpec) { it })
-                                .apply { targetContentZIndex = com.music.bitchord.ui.navigation.backZ() }
+                            // A back gesture drags the page on top over the one under it.
+                            com.music.bitchord.ui.navigation.popSlide()
                         } else {
                             fadeIn(tween(180)) togetherWith fadeOut(tween(180))
                         }
@@ -4907,9 +4923,12 @@ private fun BitChordApp(
                     val slotSettings = destination.isSettingsPage()
                     val slotGrouped = lightTheme && pageRoute.isSettingsRoute()
                     CoverTravelSlot((destination as? AppDestination.Release)?.browseId) {
+                    val dragged = draggedOff(if (slotGrouped) GroupedLightPage else MaterialTheme.colorScheme.background) {
+                        com.music.bitchord.ui.components.CoverTravel.activePage != null
+                    }
                     Box(
                         if (slotStacked) {
-                            Modifier
+                            dragged
                                 .fillMaxSize()
                                 // The shadow the leading edge of a stacked screen throws on what it covers.
                                 .drawWithContent {
@@ -4928,12 +4947,12 @@ private fun BitChordApp(
                                 }
                                 .background(if (slotGrouped) GroupedLightPage else MaterialTheme.colorScheme.background)
                         } else if (slotGrouped) {
-                            Modifier.fillMaxSize().background(GroupedLightPage)
+                            dragged.fillMaxSize().background(GroupedLightPage)
                         } else if (slotSettings) {
                             // Opaque: it slides over the page it was opened from.
-                            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                            dragged.fillMaxSize().background(MaterialTheme.colorScheme.background)
                         } else {
-                            Modifier
+                            dragged
                         },
                     ) {
                       MaterialTheme(
@@ -5044,6 +5063,8 @@ private fun BitChordApp(
                     }
                 }
                 com.music.bitchord.ui.components.PageTitlesInBar(route.isSettingsRoute() || route is AppRoute.SettingsChoice)
+                val homeFeedback = com.music.bitchord.ui.feedback.isBetaBuild && com.music.bitchord.data.feedback.FeedbackClient.configured &&
+                    route == null && detail == null && selectedTab == TAB_HOME && !stackedOnSheet && !wasStacked
                 if (startStage >= com.music.bitchord.ui.START_STAGE_TOP_BAR) FrostedTopBar(
                     title = when (route) {
                         AppRoute.Downloads -> stringResource(R.string.downloads)
@@ -5435,7 +5456,17 @@ private fun BitChordApp(
                             // Nor on a screen opened from the account sheet: it would open the sheet it came from.
                             // On the Library the photo has a bubble of its own (the bar's `profile`).
                             // Nor on a list kept on this device: its pill is for the list's own options.
-                            if (!(route == null && detail == null && selectedTab == TAB_LIBRARY) &&
+                            // Home on a beta: the way to send feedback, with the photo in a bubble of its own past it.
+                            if (homeFeedback) {
+                                IconButton(onClick = { com.music.bitchord.ui.feedback.FeedbackUi.open = true }) {
+                                    Icon(
+                                        com.music.bitchord.ui.icons.SfIcons.Bug,
+                                        contentDescription = stringResource(R.string.feedback_title),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            if (!homeFeedback && !(route == null && detail == null && selectedTab == TAB_LIBRARY) &&
                                 !isReleaseDetail && !isLocalDetail && !stackedOnSheet && !wasStacked) TopBarAccountButton(
                                 name = audenProfile.name.takeIf { !audenProfile.isPlaceholder },
                                 photo = audenProfile.photo,
@@ -5448,8 +5479,9 @@ private fun BitChordApp(
                             )
                         }
                     },
-                    profile = if (route == null && detail == null && selectedTab == TAB_LIBRARY &&
-                        LibraryEditing.mode == LibraryEditMode.NONE && !stackedOnSheet && !wasStacked) {
+                    profile = if (route == null && detail == null &&
+                        (selectedTab == TAB_LIBRARY && LibraryEditing.mode == LibraryEditMode.NONE || homeFeedback) &&
+                        !stackedOnSheet && !wasStacked) {
                         {
                             TopBarAccountButton(
                                 name = audenProfile.name.takeIf { !audenProfile.isPlaceholder },
@@ -5490,6 +5522,7 @@ private fun BitChordApp(
                     pageColor = chromePageColor,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
+                }
 
                 // Whichever bar is drawing reports its height here, for the
                 // guard to read at layout — never in composition, see the guard.
@@ -5616,7 +5649,6 @@ private fun BitChordApp(
                         controlsLocked = controlsLocked,
                         onBlockedControl = showHostOnlyNotice,
                         dock = activeDock,
-                        pull = playerSheetMotion.takeIf { !reducePlayerMotion },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else Column(
@@ -5658,7 +5690,6 @@ private fun BitChordApp(
                             controlsLocked = controlsLocked,
                             onBlockedControl = showHostOnlyNotice,
                             dock = activeDock,
-                            pull = playerSheetMotion.takeIf { !reducePlayerMotion },
                             // Over the tab bar, which the card it opens into covers.
                             modifier = Modifier.zIndex(1f).fillMaxWidth(),
                         )
@@ -6150,6 +6181,9 @@ private fun BitChordApp(
                     playerDock.fractionOverride = playerSheetMotion::morphFraction
                     playerDock.placementOverride = { playerSheetMotion.morphPlacement() }
                     playerDock.leaving = { playerSheetMotion.leaving }
+                    playerDock.artOverride = playerSheetMotion::artFraction
+                    playerDock.morphBase = playerSheetMotion::morphBase
+                    playerDock.rising = { playerSheetMotion.rising }
                     playerDock.morphing = { playerSheetMotion.holding }
                     playerSheetMotion.miniTop = { playerDock.miniContainerOnScreen()?.top }
                     playerDock.morphCard = card@{
@@ -6164,8 +6198,9 @@ private fun BitChordApp(
                         // No bigger than where the player over it is opaque: the page's window can be a frame behind
                         // the player's, and a surface still following it there showed round the player's edge.
                         val k = t.coerceAtMost(com.music.bitchord.ui.player.MORPH_PLAYER_OPAQUE)
+                        val sides = if (k < t) k else playerDock.artFraction()
                         val origin = Offset(window.x, window.y + (playerSheetMotion.morphPlacement(k) ?: 0f))
-                        morphCard(bar.translate(-origin.x, -origin.y), box.size.width.toFloat(), box.size.height - origin.y, k)
+                        morphCard(bar.translate(-origin.x, -origin.y), box.size.width.toFloat(), box.size.height - origin.y, sides, morphFloor(k, sides, playerDock.morphBase() > 0f))
                             .translate(origin.x, origin.y)
                     }
                     playerDock.morphCorner = {
@@ -6176,6 +6211,8 @@ private fun BitChordApp(
                 onDispose {
                     playerDock.fractionOverride = null
                     playerDock.placementOverride = null
+                    playerDock.artOverride = null
+                    playerDock.flyingArt = null
                     playerDock.morphing = { false }
                     playerDock.leaving = { false }
                     playerDock.morphCard = { null }
@@ -6221,6 +6258,9 @@ private fun BitChordApp(
                     playerView.keepScreenOn = keepScreenOn
                     onDispose { playerView.keepScreenOn = false }
                 }
+                com.music.bitchord.ui.components.FramePace(com.music.bitchord.ui.components.Rest.SMOOTH) {
+                    playerSheetMotion.holding || playerSheetMotion.leaving
+                }
                 // With M3's own back off, the dialog's dispatcher ends here.
                 // Composed ahead of the player, so the player's own handlers —
                 // the lyrics and the queue putting themselves away first — are
@@ -6246,16 +6286,26 @@ private fun BitChordApp(
                         // The morph's surface: the mini player's shape growing into the whole player and back,
                         // the player drawn only inside it. The artwork and the credits fly within it.
                         .drawWithContent {
-                            if (playerSheetMotion.waiting) return@drawWithContent
                             val t = playerDock.openFraction()
                             val bar = playerDock.miniContainerOnScreen()
                             val box = playerSheetBox[0]?.takeIf { it.isAttached }
                             if (!reducePlayerMotion && playerSheetMotion.holding && t < 1f && bar != null && box != null) {
                                 val origin = box.positionOnScreen()
-                                val card = morphCard(bar.translate(-origin.x, -origin.y), size.width, size.height - origin.y, t)
+                                val card = morphCard(bar.translate(-origin.x, -origin.y), size.width, size.height - origin.y, playerDock.artFraction(), morphFloor(t, playerDock.artFraction(), playerDock.morphBase() > 0f))
+                                val dim = pageDim(origin.y, bar.top)
                                 val path = com.music.bitchord.ui.components.morphPath(
-                                    card, morphCorner(bar.height, PLAYER_SHEET_CORNER.toPx(), t), this, layoutDirection,
+                                    card, morphCorner(bar.height, PLAYER_SHEET_CORNER.toPx(), t),
                                 )
+                                // The page, darker the further up the card is over it.
+                                clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) {
+                                    drawRect(Color.Black, -origin, Size(size.width, size.height + origin.y), alpha = dim)
+                                }
+                                // Trailing the card, the artwork can stand out of its top.
+                                playerDock.flyingArt?.takeIf { it.top < card.top }?.let { art ->
+                                    path.addRoundRect(
+                                        androidx.compose.ui.geometry.RoundRect(art, androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())),
+                                    )
+                                }
                                 clipPath(path) { this@drawWithContent.drawContent() }
                             } else {
                                 // Slid by a finger, the player is a sheet: its top corners round off as it leaves the top.
@@ -6271,6 +6321,10 @@ private fun BitChordApp(
                                     0f
                                 }
                                 if (!reducePlayerMotion && slid > 0.5f) {
+                                    val top = playerDock.miniContainerOnScreen()?.top
+                                    if (top != null) {
+                                        drawRect(Color.Black, Offset(0f, -slid), Size(size.width, size.height), alpha = pageDim(slid, top))
+                                    }
                                     val radius = PLAYER_SHEET_CORNER.toPx() * (slid / PLAYER_SHEET_CORNER_RAMP.toPx()).coerceIn(0f, 1f)
                                     val path = androidx.compose.ui.graphics.Path().apply {
                                         addRoundRect(
@@ -7541,7 +7595,7 @@ private fun BitChordApp(
         )
         val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
         val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
-        val reduceBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+        val solidMaterial by AppSettings.solidMaterial.collectAsStateWithLifecycle()
         val profile by dev.auden.profile.ProfileStore.profile.collectAsStateWithLifecycle()
         AnimatedVisibility(
             visibleState = onboardingShown,
@@ -7557,7 +7611,7 @@ private fun BitChordApp(
                 youtubeConnected = signedIn,
                 authInProgress = (onboardingAuthOrigin && webSession == WebSessionMode.SIGN_IN) || (onboardingSpotifyOrigin && showSpotifyLogin),
                 smartFade = smartFade,
-                reduceBlur = reduceBlur,
+                solid = solidMaterial,
                 reduceMotion = reducePlayerMotion,
                 importBusy = onboardingImportBusy,
                 onConnectSpotify = { onboardingSpotifyOrigin = true; showSpotifyLogin = true },
@@ -7568,7 +7622,7 @@ private fun BitChordApp(
                 onChoosePhoto = onboardingPhotoPicker,
                 onSaveName = dev.auden.profile.ProfileStore::setName,
                 onSaveSmartFade = AppSettings::setSmartFadeEnabled,
-                onSaveReduceBlur = AppSettings::setReduceDynamicBlur,
+                onSaveSolid = AppSettings::setSolidMaterial,
                 onFinish = { selectedTab = TAB_HOME; AppSettings.setOnboardingComplete() },
             )
         }
@@ -8157,6 +8211,12 @@ private fun BitChordApp(
 
             if (!playerRaised) SharedAlerts(hazeState, addonLeftOutOfDownload) { addonLeftOutOfDownload = null }
 
+            // Feedback's sheet and the shake that asks for it, and the first beta's invitation to the Discord.
+            com.music.bitchord.ui.feedback.FeedbackHost(inSettings = route.isSettingsRoute(), ready = onboardingComplete)
+            com.music.bitchord.ui.feedback.BetaDiscordAlert(
+                enabled = onboardingComplete && !showDiwali && !showUpdateDialog && !showWhatsNew,
+            )
+
             // The link screen, unlinking and the note about Auden Desktop, which waits its turn behind the rest.
             dev.auden.connect.ui.LinkHost(
                 hazeState = hazeState,
@@ -8479,15 +8539,6 @@ private const val SEEK_END_GUARD_MS = 1_000L
 private val DETAIL_TITLE_DROP = 320.dp
 
 /**
- * How fast, a second, a mini-player pull has to be moving when the finger
- * lifts to decide open or closed on its own, wherever it got to — see
- * [MiniPlayerPull]. A flick is a whole gesture; only a slow pull is judged by
- * the distance it covered.
- */
-private val PLAYER_PULL_FLING_VELOCITY = 400.dp
-
-
-/**
  * [content] in a recompose scope of its own, so state read inside it
  * recomposes it alone rather than everything it is written in.
  */
@@ -8540,12 +8591,6 @@ private fun AppDestination.stackOrder(): Long = when (this) {
 
 /** The grouped grey a settings page stands on in the light theme, and the account sheet's. */
 private val GroupedLightPage = Color(0xFFF2F2F7)
-
-/** A screen stacked on another. A back gesture undoes the easing to follow the finger: see [StackPushEasing]. */
-private val StackPushSpec = tween<androidx.compose.ui.unit.IntOffset>(
-    durationMillis = 340,
-    easing = com.music.bitchord.ui.navigation.StackPushEasing,
-)
 
 /**
  * The scroll edge at the top of the page: the blur, or the flat fade where there is none. Held off while [header], the
@@ -8745,35 +8790,45 @@ private val PLAYER_SHEET_CORNER = 38.dp
 private val PLAYER_SHEET_CORNER_RAMP = 48.dp
 
 /**
- * The card the mini player becomes, in the pixels of whatever draws it, from [bar] (the mini player) at 0 to the
- * whole of [width] down to [bottom] (the screen's bottom) at 1: its top rides with the player (local 0 is the
- * player's top edge once the content rides it), its sides open out, and its bottom reaches the screen's bottom in
- * the first stretch of an open — and comes back up into the bar over the last stretch of a close, so the card
- * closes onto the bar itself rather than leaving a piece of itself over the tab bar.
+ * The card the mini player becomes, in the pixels of the player it is cut out of, from [bar] (the mini player) to the
+ * whole of [width] down to [bottom] (the screen's bottom). Its top is the player's own, which already rides from the one
+ * to the other; its sides are [sides] of the way out, and its bottom [floor] of the way down (see [morphFloor]).
  */
-internal fun morphCard(bar: Rect, width: Float, bottom: Float, t: Float): Rect {
-    val k = t.coerceIn(0f, 1f)
-    val f = (k / MORPH_FLOOR_SPAN).coerceIn(0f, 1f)
-    val floor = bar.bottom + (bottom - bar.bottom) * (f * f * (3f - 2f * f))
+internal fun morphCard(bar: Rect, width: Float, bottom: Float, sides: Float, floor: Float): Rect {
+    val k = sides.coerceIn(0f, 1f)
     return Rect(
         bar.left * (1f - k),
-        bar.top * (1f - k),
+        0f,
         bar.right + (width - bar.right) * k,
-        floor,
+        bar.bottom + (bottom - bar.bottom) * floor.coerceIn(0f, 1f),
     )
 }
+
+/**
+ * How far down the card's bottom is, [t] into the morph: as far as everything else. [released] by a finger, though, the
+ * player is a sheet standing on the screen's bottom, and stays on it until the artwork, at [art], has all but landed.
+ */
+internal fun morphFloor(t: Float, art: Float, released: Boolean): Float =
+    if (released) (art / MORPH_FLOOR_LIFT).coerceIn(0f, 1f) else t
+
+private const val MORPH_FLOOR_LIFT = 0.075f
 
 /** The card's corner: the pill's half height, opening to a sheet's corner, squaring off as it fills the screen. */
 internal fun morphCorner(barHeight: Float, sheetCorner: Float, t: Float): Float {
     val k = t.coerceIn(0f, 1f)
     return when {
-        k < 0.3f -> barHeight / 2f + (sheetCorner - barHeight / 2f) * (k / 0.3f)
-        k > 0.85f -> sheetCorner * (1f - (k - 0.85f) / 0.15f)
-        else -> sheetCorner
+        k > 0.92f -> sheetCorner * (1f - (k - 0.92f) / 0.08f)
+        else -> barHeight / 2f + (sheetCorner - barHeight / 2f) * (k / MORPH_CORNER_SPAN).coerceAtMost(1f)
     }
 }
 
-private const val MORPH_FLOOR_SPAN = 0.3f
+private const val MORPH_CORNER_SPAN = 0.7f
+
+/** How dark the page is with the player's top at [top], the mini player's being at [barTop]. */
+private fun pageDim(top: Float, barTop: Float): Float {
+    val up = (1f - top / barTop.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    return 0.5f * Math.pow(up.toDouble(), 1.6).toFloat()
+}
 
 /**
  * "Liked Music" as a row of its own for a signed-in Library whose playlists shelf does not list it, or null when it is
@@ -8860,14 +8915,16 @@ private fun WhatsNewPage(state: SeekableTransitionState<Boolean>, onBack: () -> 
     rememberTransition(state, label = "whatsNew").AnimatedVisibility(
         visible = { it },
         enter = slideInHorizontally(StackPushSpec) { it },
-        exit = slideOutHorizontally(StackPushSpec) { it },
+        // Its own to make: see [draggedOff].
+        exit = ExitTransition.None,
     ) {
         val whatsNewContext = LocalContext.current
         UpdateScreen(
-            version = BuildConfig.VERSION_NAME.substringBefore('-'),
+            version = BuildConfig.VERSION_NAME,
             notes = remember(whatsNewContext) { com.music.bitchord.data.ReleaseNotes.forInstalledVersion(whatsNewContext) },
             onBack = onBack,
             onUpdateFound = onUpdateFound,
+            modifier = draggedOff(MaterialTheme.colorScheme.background, slides = true),
         )
     }
 }

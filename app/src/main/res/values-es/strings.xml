@@ -237,7 +237,6 @@
     <string name="disable_blend_effects">Desactivar efectos de fusión</string>
     <string name="disable_blend_effects_subtitle">Muestra los iconos, el texto y los menús oscuros del reproductor en blanco, sin teñirlos con la portada</string>
     <string name="liquid_glass_unavailable">Requiere Android 12 o posterior</string>
-    <string name="full_screen_cover_art">Portada a pantalla completa</string>
     <string name="animated_cover_art">Portada animada</string>
     <string name="synced_lyrics">Letras sincronizadas</string>
     <string name="synced_lyrics_subtitle">Ilumina las palabras mientras se cantan</string>
@@ -268,7 +267,6 @@
     <string name="system">Sistema</string>
     <string name="light">Claro</string>
     <string name="dark">Oscuro</string>
-    <string name="full_screen_cover_art_subtitle">Lleva la portada a los bordes del reproductor en lugar de mostrarla cuadrada</string>
     <string name="full_screen_detail_cover">Portada de álbum/playlist a pantalla completa</string>
     <string name="full_screen_detail_cover_subtitle">Lleva las portadas de álbumes y playlists a los bordes de la página en lugar de enmarcarlas</string>
     <string name="animated_cover_art_subtitle">Reproduce el video en bucle que incluyen algunos lanzamientos</string>
@@ -2085,7 +2083,6 @@
     <string name="welcome_body_4">Elige un acento y Auden lo viste: interruptores, banners, el reproductor. Y una nueva animación de inicio.</string>
     <string name="welcome_next">Continuar</string>
     <string name="welcome_start">Empezar a escuchar</string>
-    <string name="glass_opacity">Opacidad del cristal</string>
     <string name="glass_material">Material</string>
     <string name="material_settings">Configuración del material</string>
     <string name="glass_accent_tint">Teñir del color de acento</string>
@@ -2094,6 +2091,19 @@
     <string name="glass_style_liquid_about">Cambia con su tamaño: transparente y casi sin desenfoque en las barras, profundo en los paneles.</string>
     <string name="glass_style_prism">Uniforme</string>
     <string name="glass_style_prism_about">La misma capa lechosa en todos los tamaños, con toques de color en los bordes de las barras.</string>
+    <string name="light_glass">Cristal ligero</string>
+    <string name="light_glass_about">El mismo cristal, mucho menos exigente para tu teléfono.</string>
+    <string name="solid_transparency">Transparencia</string>
+    <string name="solid_transparency_about">Deja ver lo que hay detrás, desenfocado.</string>
+    <string name="device_preset_level">Nivel %1$d</string>
+    <string name="preset_animations">Animaciones</string>
+    <string name="preset_lyrics_blur">Desenfoque de letras</string>
+    <string name="device_preset">Preset por dispositivo</string>
+    <string name="device_preset_high">Gama alta</string>
+    <string name="device_preset_mid">Gama media</string>
+    <string name="device_preset_low">Gama baja</string>
+    <string name="device_preset_recommended">Recomendado para este teléfono.</string>
+    <string name="device_preset_custom">Tienes tu propia combinación de ajustes.</string>
     <string name="glass_material_glass">Cristal</string>
     <string name="glass_material_solid">Sólido</string>
     <string name="update_screen_version">v%1$s</string>
@@ -2906,7 +2916,10 @@
     <string name="element_status_bar_desc">Reloj y batería arriba</string>
     <string name="element_mini_lyrics_desc">Una línea de letra sobre la barra</string>
     <string name="element_volume_desc">El control de volumen</string>
-    <string name="element_cover_full_desc">La portada llega a los bordes</string>
+    <string name="cover_mode">Vista de la portada</string>
+    <string name="cover_mode_auto">Automática</string>
+    <string name="cover_mode_card">Tarjeta</string>
+    <string name="cover_mode_full">Completa</string>
     <string name="element_cover_animated_desc">Un video en bucle de la portada</string>
     <string name="element_cover_square_desc">Videos como cuadrados</string>
     <string name="element_bg_video_desc">Un video en bucle de fondo</string>
@@ -2968,4 +2981,41 @@
     <string name="link_kind_android">Android</string>
     <string name="link_kind_tv">Televisión</string>
     <string name="link_kind_web">Web</string>
+
+    <!-- Feedback and the Discord invitation -->
+    <string name="feedback_title">Enviar feedback</string>
+    <string name="feedback_send">Enviar</string>
+    <string name="feedback_sent">Gracias, tu reporte se envió</string>
+    <string name="feedback_settings_subtitle">Reporta un problema o sugiere una idea</string>
+    <string name="feedback_type">Tipo</string>
+    <string name="feedback_tag_bug">Error</string>
+    <string name="feedback_tag_idea">Idea</string>
+    <string name="feedback_tag_design">Diseño</string>
+    <string name="feedback_tag_performance">Rendimiento</string>
+    <string name="feedback_tag_playback">Audio y reproducción</string>
+    <string name="feedback_tag_other">Otro</string>
+    <string name="feedback_description">Descripción</string>
+    <string name="feedback_description_hint">¿Qué pasó y qué esperabas? ¿Cómo se puede repetir?</string>
+    <string name="feedback_images">Imágenes y video</string>
+    <string name="feedback_add_image">Añadir imagen o video</string>
+    <string name="feedback_remove_image">Quitar adjunto</string>
+    <string name="feedback_include">Incluir</string>
+    <string name="feedback_logs">Logs de la app</string>
+    <string name="feedback_logs_note">La actividad reciente y el último cierre inesperado. Puede nombrar canciones que escuchaste.</string>
+    <string name="feedback_device">Datos del dispositivo</string>
+    <string name="feedback_device_note">Modelo, versión de Android, pantalla, idioma, red, memoria y almacenamiento.</string>
+    <string name="feedback_contact">Contacto (opcional)</string>
+    <string name="feedback_contact_hint">Tu usuario de Discord</string>
+    <string name="feedback_error">No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="feedback_error_too_many">Demasiados reportes seguidos. Espera un minuto e inténtalo de nuevo.</string>
+    <string name="feedback_error_too_large">Es demasiado grande. Quita un adjunto e inténtalo de nuevo.</string>
+    <string name="feedback_error_image">No se pudo leer una de las imágenes.</string>
+    <string name="discord_banner_title">Únete al Discord de Auden</string>
+    <string name="discord_banner_subtitle">Novedades, betas y ayuda de la comunidad</string>
+    <string name="discord_beta_title">Estás en una beta</string>
+    <string name="discord_beta_message">Únete al Discord de Auden para seguir las betas y contarnos lo que encuentres.</string>
+    <string name="discord_beta_join">Entrar al Discord</string>
+    <string name="discord_beta_later">Ahora no</string>
+    <string name="feedback_error_video">No se pudo procesar el video.</string>
+    <string name="feedback_video_too_long">Los videos pueden durar hasta 30 segundos.</string>
 </resources>

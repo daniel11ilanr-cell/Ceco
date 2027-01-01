@@ -150,7 +150,6 @@ fun GlassNavBar(
     /** Where the player's artwork lands when it closes into this bar. */
     dock: PlayerDock? = null,
     /** Dragging the bar's player up into the full player. */
-    pull: MiniPlayerPull? = null,
     modifier: Modifier = Modifier,
 ) {
     // Held for the same reason [tabs] is. The glass factory below closes over
@@ -517,7 +516,6 @@ fun GlassNavBar(
                     controlsLocked = controlsLocked,
                     onBlockedControl = onBlockedControl,
                     dock = dock,
-                    pull = pull,
                     swell = { swell(narrow.value, drop.value) },
                     glass = glassIn,
                     pool = pool,
@@ -558,7 +556,6 @@ private fun GlassNowPlaying(
     controlsLocked: Boolean,
     onBlockedControl: () -> Unit,
     dock: PlayerDock?,
-    pull: MiniPlayerPull?,
     swell: () -> Float = { 0f },
     glass: @Composable (CornerBasedShape) -> Modifier = { Modifier },
     /** What it melts into its neighbours in, while [folded] between them. */
@@ -604,7 +601,7 @@ private fun GlassNowPlaying(
         modifier = Modifier
             // Outside the press scale, which it lifts along with everything else.
             .miniPlayerGestures(
-                pull = pull,
+                onPullUp = onExpand,
                 onNext = {
                     haptics.play(Haptic.SkipNext)
                     onNext()
@@ -616,12 +613,13 @@ private fun GlassNowPlaying(
                 locked = controlsLocked,
                 onBlocked = onBlockedControl,
             )
+            // Outside what gives under the finger, so that a menu comes out of it, and goes back into it, as it is at rest.
+            .then(around)
             // Swells and lights while touched, and stays so through a long press, like every glass button.
             .liquidSlot(pool, slot)
             .glassFlexTouch(flex)
             .pooledFlex(pool, slot, flex, rememberMorphPress(dock))
             .then(modifier)
-            .then(around)
             .heldBubbleAnchor()
             .playerDockContainer(dock)
             .onGloballyPositioned { barBounds = it.boundsInWindow() }
@@ -639,9 +637,9 @@ private fun GlassNowPlaying(
                 .matchParentSize()
                 .liquidGlassOf(pool, slot)
                 .morphStretch(dock, covered)
-                .then(glass(morphShape))
-                .morphTint(dock, morphShape),
+                .then(glass(morphShape)),
         )
+        Box(Modifier.matchParentSize().morphPane(dock))
         // All of the bar, so that the picture of what is on it is as large as the glass is.
         Box(Modifier.fillMaxSize().then(inside), contentAlignment = Alignment.Center) {
         Row(

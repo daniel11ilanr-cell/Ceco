@@ -211,7 +211,6 @@
     <string name="reduce_animation_subtitle">Membekukan gradien pemutar utama alih-alih bergerak</string>
     <string name="disable_blend_effects">Nonaktifkan efek campuran</string>
     <string name="disable_blend_effects_subtitle">Menampilkan ikon, teks, dan menu gelap pemutar dalam warna putih polos, tanpa diwarnai sampul</string>
-    <string name="full_screen_cover_art">Sampul layar penuh</string>
     <string name="animated_cover_art">Sampul animasi</string>
     <string name="synced_lyrics">Lirik tersinkron</string>
     <string name="synced_lyrics_subtitle">Menyorot kata-kata di pemutar saat dinyanyikan</string>
@@ -242,7 +241,6 @@
     <string name="system">Sistem</string>
     <string name="light">Terang</string>
     <string name="dark">Gelap</string>
-    <string name="full_screen_cover_art_subtitle">Membuat sampul memenuhi tepi pemutar alih-alih berbentuk persegi</string>
     <string name="full_screen_detail_cover">Sampul album/playlist layar penuh</string>
     <string name="full_screen_detail_cover_subtitle">Membuat sampul album dan playlist memenuhi tepi halaman alih-alih berbingkai</string>
     <string name="animated_cover_art_subtitle">Memutar video berulang yang disertakan beberapa rilisan alih-alih sampul diam</string>
@@ -2086,7 +2084,6 @@
     <string name="welcome_body_4">Pilih warna aksen dan Auden akan menggunakannya pada tombol, banner, dan pemutar. Ditambah animasi pembuka baru.</string>
     <string name="welcome_next">Lanjutkan</string>
     <string name="welcome_start">Mulai mendengarkan</string>
-    <string name="glass_opacity">Opasitas kaca</string>
     <string name="glass_material">Material</string>
     <string name="glass_material_glass">Kaca</string>
     <string name="glass_material_solid">Solid</string>
@@ -2853,7 +2850,10 @@
     <string name="element_status_bar_desc">Jam dan baterai di atas</string>
     <string name="element_mini_lyrics_desc">Satu baris lirik di atas bilah</string>
     <string name="element_volume_desc">Penggeser volume</string>
-    <string name="element_cover_full_desc">Sampul hingga ke tepi</string>
+    <string name="cover_mode">Tampilan sampul</string>
+    <string name="cover_mode_auto">Otomatis</string>
+    <string name="cover_mode_card">Kartu</string>
+    <string name="cover_mode_full">Layar penuh</string>
     <string name="element_cover_animated_desc">Video sampul berulang</string>
     <string name="element_cover_square_desc">Video sebagai persegi</string>
     <string name="element_bg_video_desc">Video berulang di belakang pemutar</string>
@@ -2884,6 +2884,19 @@
     <string name="glass_style_liquid_about">Berubah sesuai ukurannya: jernih dan nyaris tanpa blur di bilah, dalam di panel.</string>
     <string name="glass_style_prism">Seragam</string>
     <string name="glass_style_prism_about">Lapisan seperti susu yang sama di setiap ukuran, dengan sentuhan warna di tepi bilah.</string>
+    <string name="light_glass">Kaca ringan</string>
+    <string name="light_glass_about">Kaca yang sama, jauh lebih ringan untuk ponselmu.</string>
+    <string name="solid_transparency">Transparansi</string>
+    <string name="solid_transparency_about">Yang di belakang tetap terlihat, tetapi buram.</string>
+    <string name="device_preset_level">Level %1$d</string>
+    <string name="preset_animations">Animasi</string>
+    <string name="preset_lyrics_blur">Buram lirik</string>
+    <string name="device_preset">Preset perangkat</string>
+    <string name="device_preset_high">Kelas atas</string>
+    <string name="device_preset_mid">Kelas menengah</string>
+    <string name="device_preset_low">Kelas pemula</string>
+    <string name="device_preset_recommended">Disarankan untuk ponsel ini.</string>
+    <string name="device_preset_custom">Kamu memakai kombinasi pengaturan sendiri.</string>
     <string name="lyrics_own">Lirikmu</string>
     <string name="lyrics_own_add">Tambahkan lirikmu sendiri</string>
     <string name="lyrics_own_formats">Teks, LRC, TTML, SRT, dan lainnya</string>

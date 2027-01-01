@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.navigation
 
+import com.music.bitchord.ui.components.draggedX
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,10 +61,10 @@ class BackDragTest {
     }
 
     @Test
-    fun `the slide is scrubbed to where the finger is`() {
-        for (i in 0..20) {
-            val share = i / 20f
-            assertEquals(share, StackPushEasing.transform(slideTimeFor(share)), 0.002f)
-        }
+    fun `the page goes with the finger, off to whichever side it went`() {
+        assertEquals(0f, draggedX(width, 0f, -1), 0f)
+        assertEquals(540f, draggedX(width, 0.5f, 1), 0f)
+        assertEquals(-540f, draggedX(width, 0.5f, -1), 0f)
+        assertEquals(-width, draggedX(width, 1f, -1), 0f)
     }
 }

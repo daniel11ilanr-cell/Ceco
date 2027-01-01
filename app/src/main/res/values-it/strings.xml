@@ -252,7 +252,6 @@
     <string name="disable_blend_effects">Disattiva effetti di fusione</string>
     <string name="disable_blend_effects_subtitle">Mostra icone, testo e menu scuri del player in bianco pieno invece di colorarli con la copertina</string>
     <string name="liquid_glass_unavailable">Richiede Android 12 o versioni successive</string>
-    <string name="full_screen_cover_art">Copertina a tutto schermo</string>
     <string name="animated_cover_art">Copertina animata</string>
     <string name="synced_lyrics">Testi sincronizzati</string>
     <string name="synced_lyrics_subtitle">Evidenzia le parole sul player mentre vengono cantate</string>
@@ -283,7 +282,6 @@
     <string name="system">Sistema</string>
     <string name="light">Chiaro</string>
     <string name="dark">Scuro</string>
-    <string name="full_screen_cover_art_subtitle">Estende la copertina fino ai bordi del player invece di un quadrato</string>
     <string name="full_screen_detail_cover">Copertina album/playlist a tutto schermo</string>
     <string name="full_screen_detail_cover_subtitle">Estende le copertine di album e playlist fino ai bordi della pagina invece di incorniciarle</string>
     <string name="animated_cover_art_subtitle">Riproduce il video in loop fornito da alcune release invece di una copertina statica</string>
@@ -2023,7 +2021,6 @@
     <string name="welcome_body_4">Scegli un colore e Auden lo applica a interruttori, banner e player. In più, una nuova animazione di avvio.</string>
     <string name="welcome_next">Continua</string>
     <string name="welcome_start">Inizia ad ascoltare</string>
-    <string name="glass_opacity">Opacità del vetro</string>
     <string name="glass_material">Materiale</string>
     <string name="glass_material_glass">Vetro</string>
     <string name="glass_material_solid">Pieno</string>
@@ -2803,7 +2800,10 @@
     <string name="element_status_bar_desc">Ora e batteria in alto</string>
     <string name="element_mini_lyrics_desc">Una riga di testo sopra la barra</string>
     <string name="element_volume_desc">Il cursore del volume</string>
-    <string name="element_cover_full_desc">La copertina fino ai bordi</string>
+    <string name="cover_mode">Vista copertina</string>
+    <string name="cover_mode_auto">Automatica</string>
+    <string name="cover_mode_card">Scheda</string>
+    <string name="cover_mode_full">Schermo intero</string>
     <string name="element_cover_animated_desc">Un video in loop della copertina</string>
     <string name="element_cover_square_desc">Video come quadrati</string>
     <string name="element_bg_video_desc">Un video in loop dietro il player</string>
@@ -2834,6 +2834,19 @@
     <string name="glass_style_liquid_about">Cambia con le dimensioni: limpido e quasi senza sfocatura nelle barre, profondo nei pannelli.</string>
     <string name="glass_style_prism">Uniforme</string>
     <string name="glass_style_prism_about">La stessa pellicola lattiginosa a ogni dimensione, con tocchi di colore sui bordi delle barre.</string>
+    <string name="light_glass">Vetro leggero</string>
+    <string name="light_glass_about">Lo stesso vetro, molto meno impegnativo per il telefono.</string>
+    <string name="solid_transparency">Trasparenza</string>
+    <string name="solid_transparency_about">Lascia vedere ciò che sta dietro, sfocato.</string>
+    <string name="device_preset_level">Livello %1$d</string>
+    <string name="preset_animations">Animazioni</string>
+    <string name="preset_lyrics_blur">Sfocatura testi</string>
+    <string name="device_preset">Preset per dispositivo</string>
+    <string name="device_preset_high">Fascia alta</string>
+    <string name="device_preset_mid">Fascia media</string>
+    <string name="device_preset_low">Fascia bassa</string>
+    <string name="device_preset_recommended">Consigliato per questo telefono.</string>
+    <string name="device_preset_custom">Hai una tua combinazione di impostazioni.</string>
     <string name="lyrics_own">Il tuo testo</string>
     <string name="lyrics_own_add">Aggiungi il tuo testo</string>
     <string name="lyrics_own_formats">Testo, LRC, TTML, SRT e altro</string>
