@@ -400,7 +400,7 @@ fun SongRow(
             hideFormat = hideFormat,
             originIcon = originIcon,
             typeLabel = typeLabel,
-        collectionStyle = collectionStyle,
+            collectionStyle = collectionStyle,
         )
     }
 }
