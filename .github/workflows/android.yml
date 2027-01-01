@@ -78,8 +78,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Setup local.properties
+      - name: Setup Secrets (Keystore & local.properties)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          # An unsigned APK cannot update an installed app, so a release
+          # without the key is a failure, not a quieter build.
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::KEYSTORE_BASE64 secret is missing"; exit 1; }
 
           echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
           echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
@@ -90,13 +95,20 @@ jobs:
           echo "DJ_APP_SECRET=${{ secrets.DJ_APP_SECRET }}" >> local.properties
           echo "FEEDBACK_APP_SECRET=${{ secrets.FEEDBACK_APP_SECRET }}" >> local.properties
 
+          echo "$KEYSTORE_BASE64" | base64 -d > auden-release.jks
+          {
+            echo "storeFile=auden-release.jks"
+            echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}"
+            echo "keyAlias=${{ secrets.KEY_ALIAS }}"
+            echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
+          } > keystore.properties
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       # The phone build also builds and bundles the watch app (see
       # app/build.gradle.kts); the TV app is its own module.
-      - name: Build prod release APKs
+      - name: Build signed prod release APKs
         run: ./gradlew assembleProdRelease :tv:assembleProdRelease
 
       # AppUpdateChecker picks its APK by file name: "Auden-" for the phone
@@ -181,7 +193,8 @@ jobs:
       - name: Copy the versioned APKs to fixed names
         run: |
           set -euo pipefail
-          tag=$(gh release view --repo "$REPO" --json tagName -q .tagName)   # newest non-prerelease
+          # Only betas so far is not a failure: there is just nothing to link yet.
+          tag=$(gh release view --repo "$REPO" --json tagName -q .tagName) || { echo "No stable release yet."; exit 0; }   # newest non-prerelease
           echo "Latest release: $tag"
           mkdir -p stable && cd stable
           copy() {  # copy <versioned asset> <fixed name>
