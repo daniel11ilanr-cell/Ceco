@@ -64,7 +64,7 @@ extra["bitchordVersionName"] = "2.6.0"
  * the phone compares the watch's installed APK with the one it carries, so a
  * beta watch app shows "Update available" as soon as the phone has the release.
  */
-extra["bitchordBetaSuffix"] = "beta2"
+extra["bitchordBetaSuffix"] = "beta3"
 
 /*
  * The Fish Audio key the DJ's voice is bought with, read from `.env` at the repo
