@@ -2364,12 +2364,12 @@ fun NowPlayingScreen(
     val stillMoving = collapseStarted || dockMoving || lyricsOpen || queueOpen || queueDragging
     // Whether the still is on screen in the clip's place: while it moves, and
     // until the clip has painted the same frame again.
-    fun stillTakesOver(): Boolean = still() != null && CanvasStills.fresh &&
+    fun stillTakesOver(): Boolean = still() != null && CanvasStills.fresh(stillUrl) &&
         (collapseStarted || dockMoving || lyricsOpen || queueOpen || queueDragging || !canvasRendered)
     // The few frames a collapse runs before its still arrives: the clip stays whole for them. Fading already, it let
     // through the cover under it, or the still of the last time, which is another moment of the clip.
     fun awaitingStill(): Boolean = stillMoving && canvasRendered && !clipFullscreen &&
-        p() < AWAIT_STILL_SHARE && !(still() != null && CanvasStills.fresh)
+        p() < AWAIT_STILL_SHARE && !(still() != null && CanvasStills.fresh(stillUrl))
     // A portrait still is the clip's whole picture, not the banner's square:
     // top-aligned across the player's width, as the clip is contained, and as
     // tall. Read off the still, which is there before a reopened clip knows
@@ -2418,7 +2418,7 @@ fun NowPlayingScreen(
         // Not read: whatever is kept is an older frame, which still stands in better than the plain cover would.
         if (image != null && url != null) CanvasStills.keep(CanvasStill(url, image, position)) else CanvasStills.playedOn()
     }
-    val onClipResumed: () -> Unit = { CanvasStills.fresh = false }
+    val onClipResumed: () -> Unit = { CanvasStills.playedOn() }
     if (dock != null) {
         val clipShown by rememberUpdatedState(stillClip != null)
         val clipUrl by rememberUpdatedState(stillUrl)
